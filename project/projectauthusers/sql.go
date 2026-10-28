@@ -111,8 +111,16 @@ CREATE TABLE IF NOT EXISTS %s (
 		if err != nil {
 			return err
 		}
-		// Existing DBs: add oauth_sub before indexes that reference it.
-		_, _ = db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN IF NOT EXISTS oauth_sub VARCHAR(255)`, table))
+		// Existing DBs: add columns the auth model selects before indexes that reference them.
+		for _, col := range []string{
+			`tenant_id VARCHAR(36)`,
+			`username VARCHAR(255)`,
+			`secret TEXT`,
+			`google_sub VARCHAR(255)`,
+			`oauth_sub VARCHAR(255)`,
+		} {
+			_, _ = db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s`, table, col))
+		}
 		indexes := []string{
 			fmt.Sprintf(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_tenant_username ON %s (tenant_id, username)`, table),
 			fmt.Sprintf(`CREATE INDEX IF NOT EXISTS idx_users_tenant ON %s (tenant_id)`, table),
@@ -159,7 +167,15 @@ CREATE TABLE IF NOT EXISTS %s (
 		if err != nil {
 			return err
 		}
-		_, _ = db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN oauth_sub VARCHAR(255)`, table))
+		for _, col := range []string{
+			`tenant_id VARCHAR(36)`,
+			`username VARCHAR(255)`,
+			`secret TEXT`,
+			`google_sub VARCHAR(255)`,
+			`oauth_sub VARCHAR(255)`,
+		} {
+			_, _ = db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s`, table, col))
+		}
 		return nil
 	default:
 		// SQLite and libsql-compatible engines
@@ -182,8 +198,16 @@ CREATE TABLE IF NOT EXISTS %s (
 		if err != nil {
 			return err
 		}
-		// Existing DBs created before oauth_sub: ALTER must run before indexes on that column.
-		_, _ = db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN oauth_sub VARCHAR(255)`, table))
+		// Existing DBs created before the auth columns: ALTER must run before indexes.
+		for _, col := range []string{
+			`tenant_id VARCHAR(36)`,
+			`username VARCHAR(255)`,
+			`secret TEXT`,
+			`google_sub VARCHAR(255)`,
+			`oauth_sub VARCHAR(255)`,
+		} {
+			_, _ = db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s`, table, col))
+		}
 		indexes := []string{
 			fmt.Sprintf(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_tenant_username ON %s (tenant_id, username)`, table),
 			fmt.Sprintf(`CREATE INDEX IF NOT EXISTS idx_users_tenant ON %s (tenant_id)`, table),

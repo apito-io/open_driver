@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/apito-io/open_driver/project/projectauthusers"
 	"github.com/apito-io/engine/models"
+	"github.com/apito-io/open_driver/project/projectauthusers"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
@@ -272,4 +272,38 @@ VALUES ('u1', 'alice', 'alice@example.com', 'hash', 'none', 'google', 'gsub1', '
 	byOAuth, err := store.ListProjectAuthUsersByOAuthSub(ctx, "", "github", "missing")
 	require.NoError(t, err)
 	require.Len(t, byOAuth, 0)
+}
+
+func TestEnsureUsersTableAddsMissingAuthColumns(t *testing.T) {
+	sqldb, err := sql.Open("sqlite", "file:authusers_missing_cols?mode=memory&cache=shared")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqldb.Close() })
+
+	db := bun.NewDB(sqldb, sqlitedialect.New())
+	ctx := context.Background()
+	_, err = db.ExecContext(ctx, `
+CREATE TABLE users (
+	id VARCHAR(36) NOT NULL PRIMARY KEY,
+	email VARCHAR(255),
+	phone VARCHAR(64),
+	role VARCHAR(64),
+	provider VARCHAR(32),
+	status VARCHAR(32),
+	created_at TEXT,
+	updated_at TEXT
+);`)
+	require.NoError(t, err)
+
+	store := &projectauthusers.SQLStore{DB: db}
+	require.NoError(t, store.EnsureUsersTable(ctx))
+
+	_, err = store.CreateProjectAuthUser(ctx, &models.ProjectAuthUser{
+		ID: "u-email", Username: "u-email", Email: "only@example.com", Secret: "hash",
+		Role: "member", Provider: "local", Status: "active",
+	})
+	require.NoError(t, err)
+	rows, err := store.ListProjectAuthUsersByEmail(ctx, "", "only@example.com")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "", rows[0].Phone)
 }
