@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/apito-io/engine/interfaces"
 	"github.com/apito-io/engine/models"
@@ -19,7 +20,15 @@ type MemoryRealtimeBus struct {
 }
 
 type subscriber struct {
-	ch chan []byte
+	ch   chan []byte
+	once sync.Once
+}
+
+// SlowConsumerDrops counts publishes skipped because a subscriber buffer was full.
+var SlowConsumerDrops atomic.Int64
+
+func (s *subscriber) close() {
+	s.once.Do(func() { close(s.ch) })
 }
 
 // Ensure MemoryRealtimeBus implements RealtimeBus
@@ -40,10 +49,12 @@ func (b *MemoryRealtimeBus) Publish(_ context.Context, topic string, payload []b
 		return nil
 	}
 	for sub := range b.topics[topic] {
-		// Non-blocking send: a slow subscriber must never stall the publisher.
 		select {
 		case sub.ch <- payload:
 		default:
+			// Count the drop. The GraphQL forwarder also stops a full
+			// subscription so the client refetches instead of going stale.
+			SlowConsumerDrops.Add(1)
 		}
 	}
 	return nil
@@ -76,7 +87,7 @@ func (b *MemoryRealtimeBus) Subscribe(ctx context.Context, topic string) (<-chan
 			}
 		}
 		b.mu.Unlock()
-		close(sub.ch)
+		sub.close()
 	}()
 
 	return sub.ch, nil

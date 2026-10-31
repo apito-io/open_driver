@@ -46,6 +46,39 @@ func (d *Driver) RunMigration(ctx context.Context) error {
 	}
 	_, _ = d.DB.Exec(ctx, `CREATE INDEX IF NOT EXISTS idx_projects_name ON projects(name)`)
 	_, _ = d.DB.Exec(ctx, `CREATE INDEX IF NOT EXISTS idx_apito_kv_expires ON apito_kv(expires_at)`)
+	for _, sql := range []string{
+		`CREATE TABLE IF NOT EXISTS payment_transactions (
+			id TEXT PRIMARY KEY,
+			project_id TEXT NOT NULL,
+			provider TEXT NOT NULL,
+			client_reference TEXT NOT NULL,
+			idempotency_key TEXT,
+			user_id TEXT,
+			status TEXT,
+			payload TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS payment_subscriptions (
+			id TEXT PRIMARY KEY,
+			project_id TEXT NOT NULL,
+			provider TEXT NOT NULL,
+			provider_subscription_id TEXT NOT NULL,
+			payload TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS payment_provider_events (
+			id TEXT PRIMARY KEY,
+			project_id TEXT NOT NULL,
+			provider TEXT NOT NULL,
+			event_id TEXT NOT NULL,
+			payload TEXT NOT NULL
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_tx_client ON payment_transactions(project_id, provider, client_reference)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_events ON payment_provider_events(project_id, provider, event_id)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_sub_provider ON payment_subscriptions(project_id, provider, provider_subscription_id)`,
+	} {
+		if _, err := d.DB.Exec(ctx, sql); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

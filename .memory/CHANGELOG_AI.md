@@ -1,5 +1,24 @@
 # open_driver — AI Changelog
 
+## 2026-10-30 — Memory bus slow-consumer counter
+
+- **Changed:** `Publish` increments `SlowConsumerDrops` when a subscriber
+  buffer is full. The send stays non-blocking.
+- **Why:** A slow GraphQL client must not stall every publisher, and a silent
+  drop needs a count.
+- **Affected:** `realtime/memory/db.go`. Not tagged. Ask before
+  `./command.sh save`.
+
+## 2026-10-29 — users table columns v1.0.30
+
+- **Changed:** `EnsureUsersTable` adds `tenant_id`, `username`, `secret`,
+  `google_sub`, and `oauth_sub` on existing Postgres, MySQL, and SQLite
+  `users` tables. Tagged **v1.0.30** and pushed.
+- **Why:** Email signup selected `tenant_id` and failed with
+  `no such column: tenant_id` on older project databases.
+- **Affected:** `project/projectauthusers/sql.go`. Public engine `v1.9.6`
+  builds with this tag. Ask before `./command.sh save`.
+
 ## 2026-10-18 — README use section
 
 - **Changed:** README tells callers to `go get github.com/apito-io/open_driver` and says the engine and Studio use the module.

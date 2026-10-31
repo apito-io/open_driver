@@ -1,5 +1,12 @@
 # open_driver — Current
 
+- **2026-10-30:** Memory realtime bus counts a full subscriber buffer in
+  `SlowConsumerDrops` and still does not block the publisher. Not tagged.
+  Ask before `./command.sh save`.
+- **2026-10-29:** Tag **v1.0.30** (`b0ca588`) is on GitLab `main` and GitHub.
+  `EnsureUsersTable` adds `tenant_id`, `username`, `secret`, and `google_sub`
+  when an older `users` table lacks them. Public engine `v1.9.6` checks out
+  this tag. Leave `.memory` out of a public push. Ask before `./command.sh save`.
 - **2026-10-18:** README now says `go get github.com/apito-io/open_driver` and that the engine and Studio use this module. License stays Apache-2.0. Origin is still GitLab. Uncommitted. Leave `.memory` out of a public push. Ask before `./command.sh save`.
 - **2026-10-14:** Tag **v1.0.28** publishes `module github.com/apito-io/open_driver` and is what engine v2.5.3 requires. The GitHub tag exists for `go get`. Ask before `./command.sh save`.
 - **2026-10-13:** Local `.env` listens on `5055` and allows the console at `http://localhost:4055`. No driver code changed. Ask before `./command.sh save`.
@@ -12,4 +19,4 @@
 - Prior live: **v1.0.24** with engine **v2.4.52**.
 
 ## Last Updated
-2026-10-13
+2026-10-30

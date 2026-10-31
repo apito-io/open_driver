@@ -481,6 +481,15 @@ func mongoEnsureIndexes(ctx context.Context, coll *mongo.Collection, collName st
 		return mongoCreateIndex(ctx, coll, mongo.IndexModel{Keys: bson.D{{Key: "project_id", Value: 1}}})
 	case "subscriptions":
 		return mongoCreateIndex(ctx, coll, mongo.IndexModel{Keys: bson.D{{Key: "user_id", Value: 1}}})
+	case "payment_transactions":
+		if err := mongoCreateIndex(ctx, coll, mongo.IndexModel{Keys: bson.D{{Key: "project_id", Value: 1}, {Key: "provider", Value: 1}, {Key: "client_reference", Value: 1}}, Options: options.Index().SetUnique(true)}); err != nil {
+			return err
+		}
+		return mongoCreateIndex(ctx, coll, mongo.IndexModel{Keys: bson.D{{Key: "project_id", Value: 1}, {Key: "status", Value: 1}, {Key: "created_at", Value: -1}}})
+	case "payment_provider_events":
+		return mongoCreateIndex(ctx, coll, mongo.IndexModel{Keys: bson.D{{Key: "project_id", Value: 1}, {Key: "provider", Value: 1}, {Key: "event_id", Value: 1}}, Options: options.Index().SetUnique(true)})
+	case "payment_subscriptions":
+		return mongoCreateIndex(ctx, coll, mongo.IndexModel{Keys: bson.D{{Key: "project_id", Value: 1}, {Key: "provider", Value: 1}, {Key: "provider_subscription_id", Value: 1}}, Options: options.Index().SetUnique(true)})
 	default:
 		return nil
 	}
@@ -515,6 +524,9 @@ func (m *SystemMongoDriver) RunMigration(ctx context.Context) error {
 		"users",
 		"project_users",
 		"webhooks",
+		"payment_transactions",
+		"payment_subscriptions",
+		"payment_provider_events",
 	}
 
 	for _, collName := range collections {

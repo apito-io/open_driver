@@ -102,6 +102,9 @@ func (d *Driver) RunMigration(ctx context.Context) error {
 	if err := sqlcommon.DropObsoleteTeamOrgTables(ctx, d.ORM); err != nil {
 		return err
 	}
+	if err := sqlcommon.EnsurePaymentIndexes(ctx, d.ORM); err != nil {
+		return err
+	}
 	return d.ensureSystemSecondaryIndexes(ctx)
 }
 

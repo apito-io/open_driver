@@ -57,5 +57,8 @@ func SystemSQLSchemaModels() []interface{} {
 		(*models.Webhook)(nil),
 		(*models.User)(nil),
 		(*models.SchemaOperation)(nil),
+		(*models.PaymentTransaction)(nil),
+		(*models.PaymentSubscription)(nil),
+		(*models.PaymentProviderEvent)(nil),
 	}
 }
