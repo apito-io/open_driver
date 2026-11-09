@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/apito-io/engine/models"
 	"github.com/apito-io/engine/utility"
-	"github.com/apito-io/types"
 	"github.com/apito-io/open_driver/project/sqlquery"
+	"github.com/apito-io/types"
 )
 
 func (d *Driver) QueryMultiDocumentOfProject(ctx context.Context, param *models.CommonSystemParams) ([]*types.DefaultDocumentStructure, error) {
@@ -107,6 +108,9 @@ func (d *Driver) tryCountFromRowCountTable(ctx context.Context, param *models.Co
 		return 0, false, nil
 	}
 	if param == nil || param.Model == nil || param.ResolveParams == nil {
+		return 0, false, nil
+	}
+	if strings.TrimSpace(param.QuotaCountFrom) != "" || strings.TrimSpace(param.QuotaCountUntil) != "" {
 		return 0, false, nil
 	}
 	w, ok := param.ResolveParams.Args["where"]

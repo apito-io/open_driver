@@ -908,8 +908,11 @@ func RootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 		}
 	}
 
-	// Meta join is needed for list projection and for own ACL (list + count).
-	if (!returnCount || ownFilter) && (param.Model == nil || !models.ModelIsProjectAuthUserModel(param.Model)) {
+	monthFrom := strings.TrimSpace(param.QuotaCountFrom)
+	monthUntil := strings.TrimSpace(param.QuotaCountUntil)
+	monthCount := monthFrom != "" && monthUntil != ""
+	// Meta join is needed for list projection, own ACL, and monthly quota counts.
+	if (!returnCount || ownFilter || monthCount) && (param.Model == nil || !models.ModelIsProjectAuthUserModel(param.Model)) {
 		leftJoins = append(leftJoins, `left join meta as y on y.doc_id = x.id`)
 	}
 
@@ -934,6 +937,10 @@ func RootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 		}
 		filters["AND"] = append(filters["AND"], ownPredicate)
 		sqlArgs = append(sqlArgs, ownArgs...)
+	}
+	if monthCount {
+		filters["AND"] = append(filters["AND"], "y.created_at >= ? AND y.created_at < ?")
+		sqlArgs = append(sqlArgs, monthFrom, monthUntil)
 	}
 	if err := mergeQueryFilterHookSQL(cfg, param, filters, "x", &sqlArgs); err != nil {
 		return "", nil, err

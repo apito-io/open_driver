@@ -195,6 +195,9 @@ func (d *Driver) tryCountFromRowCountTable(ctx context.Context, param *models.Co
 	if param == nil || param.Model == nil || param.ResolveParams == nil {
 		return 0, false, nil
 	}
+	if strings.TrimSpace(param.QuotaCountFrom) != "" || strings.TrimSpace(param.QuotaCountUntil) != "" {
+		return 0, false, nil
+	}
 	tenantWhere, whereOnlyTenant := tenantIDEQFromWhere(param.ResolveParams.Args)
 	if w, ok := param.ResolveParams.Args["where"].(map[string]interface{}); ok && len(w) > 0 && !whereOnlyTenant {
 		return 0, false, nil

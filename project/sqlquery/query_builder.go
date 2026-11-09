@@ -803,7 +803,10 @@ func RootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 		}
 	}
 
-	needMetaJoin := (!returnCount || ownFilter || models.ModelIsCommon(param.Model)) &&
+	monthFrom := strings.TrimSpace(param.QuotaCountFrom)
+	monthUntil := strings.TrimSpace(param.QuotaCountUntil)
+	monthCount := monthFrom != "" && monthUntil != ""
+	needMetaJoin := (!returnCount || ownFilter || monthCount || models.ModelIsCommon(param.Model)) &&
 		(param.Model == nil || !models.ModelIsProjectAuthUserModel(param.Model))
 	if needMetaJoin {
 		leftJoins = append(leftJoins, `left join meta as y on y.doc_id = x.id`)
@@ -833,6 +836,10 @@ func RootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 	}
 	if models.ModelIsCommon(param.Model) {
 		filters["AND"] = append(filters["AND"], CommonModelExcludeDeletedSQL())
+	}
+	if monthCount {
+		filters["AND"] = append(filters["AND"], "y.created_at >= ? AND y.created_at < ?")
+		sqlArgs = append(sqlArgs, monthFrom, monthUntil)
 	}
 	if err := MergeQueryFilterHookSQL(cfg, param, filters, "x", &sqlArgs); err != nil {
 		return "", nil, err
