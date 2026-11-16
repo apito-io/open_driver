@@ -60,27 +60,22 @@ func rowCountTriggerNamesForPhysicalTable(physicalTable string) (insertTrig, del
 	return fmt.Sprintf("tr_rc_%s_ai", base), fmt.Sprintf("tr_rc_%s_ad", base)
 }
 
-// dropAllTriggersForPhysicalTableTx removes every trigger on the table (SQLite-like only).
-// Required before ALTER TABLE DROP COLUMN when any trigger references the dropped column; Apito row-count triggers
-// are included but so are stray triggers if env flags differ between environments.
-func dropAllTriggersForPhysicalTableTx(ctx context.Context, db bun.IDB, engine string, physicalTable string) error {
-	if !sqlcommon.EngineIsSQLiteLike(strings.ToLower(strings.TrimSpace(engine))) {
+// ensureRowCountTriggersForModelTx reinstalls the Apito row-count triggers for model only when one
+// is missing — e.g. after a DROP COLUMN removed them because they referenced the dropped column.
+// Leaves existing triggers and _apito_row_counts untouched otherwise.
+func (d *Driver) ensureRowCountTriggersForModelTx(ctx context.Context, db bun.IDB, model *models.ModelType) error {
+	if d == nil || d.DriverCredential == nil || model == nil || !tursoCounterTriggersEnabled() ||
+		!sqlcommon.EngineIsSQLiteLike(d.DriverCredential.Engine) {
 		return nil
 	}
-	var rows []struct {
-		Name string `bun:"name"`
-	}
-	if err := db.NewRaw(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?`, physicalTable).Scan(ctx, &rows); err != nil {
-		return err
-	}
-	for _, r := range rows {
-		n := strings.TrimSpace(r.Name)
-		if n == "" {
-			continue
-		}
-		iq := strings.ReplaceAll(n, "`", "``")
-		if _, err := db.NewRaw(fmt.Sprintf("DROP TRIGGER IF EXISTS `%s`", iq)).Exec(ctx); err != nil {
+	trAI, trAD := rowCountTriggerNamesForPhysicalTable(utility.PhysicalSQLTableName(model.Name))
+	for _, name := range []string{trAI, trAD} {
+		exists, err := sqliteObjectExists(ctx, db, "trigger", name)
+		if err != nil {
 			return err
+		}
+		if !exists {
+			return d.installRowCountTriggersForModelTx(ctx, db, model)
 		}
 	}
 	return nil

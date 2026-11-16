@@ -62,12 +62,41 @@ func (d *Driver) DropField(ctx context.Context, param *models.CommonSystemParams
 	}
 
 	tableName := utility.PhysicalSQLTableName(param.Model.Name)
-	sql := fmt.Sprintf("ALTER TABLE `%s` DROP COLUMN %s;", tableName, param.FieldInfo.Identifier)
-	_, err := d.ORM.NewRaw(sql).Exec(ctx)
+	column := strings.TrimSpace(param.FieldInfo.Identifier)
+
+	eng := ""
+	if d.DriverCredential != nil {
+		eng = strings.ToLower(strings.TrimSpace(d.DriverCredential.Engine))
+	}
+	if !sqlcommon.EngineIsSQLiteLike(eng) {
+		sql := fmt.Sprintf("ALTER TABLE `%s` DROP COLUMN %s;", tableName, column)
+		_, err := d.ORM.NewRaw(sql).Exec(ctx)
+		return err
+	}
+
+	// Idempotent: the goal state is "column absent". A caller that retries a schema change (or applies
+	// it to several databases where some already dropped the column, or whose table never had it)
+	// must not fail. A missing table is still an error (wrong target).
+	tableExists, columnExists, err := sqliteTableColumnExists(ctx, d.ORM, tableName, column)
 	if err != nil {
 		return err
 	}
-	return nil
+	if !tableExists {
+		return fmt.Errorf("drop field %s: table %s does not exist", column, tableName)
+	}
+	if !columnExists {
+		return nil
+	}
+
+	// Runs on the DB handle (not RunInTx): the drop fallbacks toggle PRAGMA foreign_keys, which SQLite
+	// ignores inside a transaction; SQLite-like handles use MaxOpenConns(1).
+	if err := sqliteLikeExecDropColumnTx(ctx, d.ORM, tableName, column); err != nil {
+		return err
+	}
+	if err := d.ensureRowCountTriggersForModelTx(ctx, d.ORM, param.Model); err != nil {
+		return err
+	}
+	return RunSQLiteLikePostDDL(ctx, d)
 }
 
 func (a *Driver) RemoveAuthAddOns(ctx context.Context, project *models.Project, option map[string]interface{}) error {
@@ -453,10 +482,32 @@ func (s *Driver) DeleteRelationDocuments_AUTOGEN(ctx context.Context, projectId 
 	return nil
 }
 
-// sqliteLikeExecDropColumnTx runs ALTER TABLE DROP COLUMN with Turso/libsql/SQLite fallbacks, then table rebuild.
+// sqliteLikeExecDropColumnTx is the single SQLite-like DROP COLUMN entry point (field delete, relation
+// delete, relation cardinality migration). It removes indexes/triggers that name the column, drops the
+// column (with fallbacks), recreates surviving triggers, and restores everything if the drop fails.
+func sqliteLikeExecDropColumnTx(ctx context.Context, db bun.IDB, physicalTable, column string) error {
+	column = strings.TrimSpace(column)
+	deps, err := detachSQLiteColumnDependents(ctx, db, physicalTable, column)
+	if err != nil {
+		dropErr := fmt.Errorf("sqlite drop column %s.%s: %w", physicalTable, column, err)
+		if rbErr := deps.rollback(ctx, db); rbErr != nil {
+			return errors.Join(dropErr, fmt.Errorf("restore dependents: %w", rbErr))
+		}
+		return dropErr
+	}
+	if err := sqliteLikeAlterDropColumn(ctx, db, physicalTable, column); err != nil {
+		if rbErr := deps.rollback(ctx, db); rbErr != nil {
+			return errors.Join(err, fmt.Errorf("restore dependents: %w", rbErr))
+		}
+		return err
+	}
+	return deps.restoreTriggersAfterDrop(ctx, db)
+}
+
+// sqliteLikeAlterDropColumn runs ALTER TABLE DROP COLUMN with Turso/libsql/SQLite fallbacks, then table rebuild.
 // Turso MCP on rosna tenant DB: sqlite_master showed 0 triggers on employee; CREATE TABLE mixed
 // inline role_id REFERENCES with a separate CONSTRAINT on tenant_id — plain DROP COLUMN fails (matches stock SQLite).
-func sqliteLikeExecDropColumnTx(ctx context.Context, db bun.IDB, physicalTable, column string) error {
+func sqliteLikeAlterDropColumn(ctx context.Context, db bun.IDB, physicalTable, column string) error {
 	tq := strings.ReplaceAll(physicalTable, "`", "``")
 	cq := strings.ReplaceAll(column, "`", "``")
 	alterSQL := fmt.Sprintf("ALTER TABLE `%s` DROP COLUMN `%s`", tq, cq)
@@ -521,31 +572,19 @@ func (d *Driver) DeleteRelationDocuments(ctx context.Context, projectId string, 
 		// Drop a foreign-key column. SQLite/libsql/Turso: only DROP COLUMN (3.35+; FK dropped with column).
 		// MySQL/MariaDB: DROP FOREIGN KEY then DROP COLUMN as separate statements (no multi-statement batch).
 		// PostgreSQL: DROP COLUMN ... CASCADE.
-		// sqliteLogicalModel: schema model name for this physical table — used to drop/reinstall Apito row-count
-		// triggers before/after DROP COLUMN (triggers may reference dropped cols; SQLite rebuild then fails).
+		// sqliteLogicalModel: schema model name for this physical table — used to reinstall Apito row-count
+		// triggers when the drop removed them (they reference the scope column installRowCountTriggersForModelTx uses).
 		dropFKColumn := func(table, col, mysqlFKName string, sqliteLogicalModel string) error {
 			tq := strings.ReplaceAll(table, "`", "``")
 			cq := strings.ReplaceAll(col, "`", "``")
 			if sqliteLike {
-				// Drop every trigger on this table (not only Apito row-count): any trigger body that
-				// references the FK column breaks SQLite DROP COLUMN rebuild if env flags differ from DB state.
-				if err := dropAllTriggersForPhysicalTableTx(ctx, db, eng, table); err != nil {
-					return err
-				}
-				// Dual has_one/has_one adds CREATE UNIQUE INDEX idx_<table>_<peer>_id_unique (see AddRelationFields).
-				// SQLite DROP COLUMN fails if that index still references the column ("error in index ... after drop column").
-				if strings.TrimSpace(col) != "" {
-					idx := fmt.Sprintf("idx_%s_%s_unique", table, col)
-					iq := strings.ReplaceAll(idx, "`", "``")
-					if err := exec(fmt.Sprintf("DROP INDEX IF EXISTS `%s`", iq)); err != nil {
-						return err
-					}
-				}
+				// sqliteLikeExecDropColumnTx drops every index (incl. dual has_one idx_<table>_<col>_unique)
+				// and trigger that names the column, keeps unrelated ones, and restores all on failure.
 				if err := sqliteLikeExecDropColumnTx(ctx, db, table, col); err != nil {
 					return err
 				}
 				if strings.TrimSpace(sqliteLogicalModel) != "" {
-					return d.installRowCountTriggersForModelTx(ctx, db, &models.ModelType{Name: sqliteLogicalModel})
+					return d.ensureRowCountTriggersForModelTx(ctx, db, &models.ModelType{Name: sqliteLogicalModel})
 				}
 				return nil
 			}
