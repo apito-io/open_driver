@@ -56,9 +56,18 @@ func (d *Driver) SQLEngineName() string {
 	return d.DriverCredential.Engine
 }
 
-// NewDriver wraps an opened sqlcommon.Driver.
+// NewDriver wraps an opened sqlcommon.Driver. Fields are copied one by one
+// so the new driver gets its own (unlocked) SQLite write mutex.
 func NewDriver(base *sqlcommon.Driver) *Driver {
-	return &Driver{Driver: *base}
+	d := &Driver{}
+	if base != nil {
+		d.Conf = base.Conf
+		d.ORM = base.ORM
+		d.DriverCredential = base.DriverCredential
+		d.SyncLock = base.SyncLock
+		d.Dialect = base.Dialect
+	}
+	return d
 }
 
 // dialect returns the driver's dialect. Drivers built without one (pro
