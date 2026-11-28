@@ -10,17 +10,15 @@ import (
 )
 
 func TestBBoltSystemDriver_Basic(t *testing.T) {
-	// Create a temporary database for testing
-	tmpDb := "test_apito_system.db"
-	defer os.Remove(tmpDb)
-
-	// Create driver credentials
+	// The driver opens <DefaultDatabaseDir>/<SystemDBName>; keep it in a temp dir.
+	dir := t.TempDir()
+	cfg := &models.Config{DefaultDatabaseDir: dir, SystemDBName: "test_apito_system.db"}
 	driverCred := &models.DriverCredentials{
-		Database: tmpDb,
+		Database: filepath.Join(dir, cfg.SystemDBName),
 	}
 
 	// Create the BBolt driver
-	driver, err := GetSystemBBoltDriver(nil, driverCred, nil)
+	driver, err := GetSystemBBoltDriver(cfg, driverCred, nil)
 	if err != nil {
 		t.Fatalf("Failed to create BBolt driver: %v", err)
 	}
@@ -140,17 +138,14 @@ func TestBBoltSystemDriver_Basic(t *testing.T) {
 }
 
 func TestBBoltSystemDriver_Migration(t *testing.T) {
-	// Create a temporary database for testing
-	tmpDb := "test_apito_migration.db"
-	defer os.Remove(tmpDb)
-
-	// Create driver credentials
+	dir := t.TempDir()
+	cfg := &models.Config{DefaultDatabaseDir: dir, SystemDBName: "test_apito_migration.db"}
 	driverCred := &models.DriverCredentials{
-		Database: tmpDb,
+		Database: filepath.Join(dir, cfg.SystemDBName),
 	}
 
 	// Create the BBolt driver
-	driver, err := GetSystemBBoltDriver(nil, driverCred, nil)
+	driver, err := GetSystemBBoltDriver(cfg, driverCred, nil)
 	if err != nil {
 		t.Fatalf("Failed to create BBolt driver: %v", err)
 	}
@@ -167,11 +162,9 @@ func TestBBoltSystemDriver_Migration(t *testing.T) {
 
 func TestDirectoryCreation(t *testing.T) {
 	// Test with nested directory path similar to ~/.apito/db/apito_system.db
-	tmpDir := "/tmp/test_apito_nested"
+	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "db", "apito_system.db")
-
-	// Cleanup
-	defer os.RemoveAll(tmpDir)
+	cfg := &models.Config{DefaultDatabaseDir: filepath.Dir(dbPath), SystemDBName: filepath.Base(dbPath)}
 
 	// Create driver credentials with nested path
 	driverCred := &models.DriverCredentials{
@@ -179,7 +172,7 @@ func TestDirectoryCreation(t *testing.T) {
 	}
 
 	// This should create the nested directories and open the database
-	driver, err := GetSystemBBoltDriver(nil, driverCred, nil)
+	driver, err := GetSystemBBoltDriver(cfg, driverCred, nil)
 	if err != nil {
 		t.Fatalf("Failed to create BBolt driver with nested path: %v", err)
 	}
@@ -213,12 +206,13 @@ func TestTildeExpansion(t *testing.T) {
 	defer os.RemoveAll(testDir)
 
 	// Create driver credentials with tilde path
+	cfg := &models.Config{DefaultDatabaseDir: filepath.Dir(dbPath), SystemDBName: filepath.Base(dbPath)}
 	driverCred := &models.DriverCredentials{
 		Database: dbPath,
 	}
 
 	// This should expand the tilde and create the directories
-	driver, err := GetSystemBBoltDriver(nil, driverCred, nil)
+	driver, err := GetSystemBBoltDriver(cfg, driverCred, nil)
 	if err != nil {
 		t.Fatalf("Failed to create BBolt driver with tilde path: %v", err)
 	}

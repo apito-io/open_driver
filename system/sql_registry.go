@@ -7,15 +7,14 @@ import (
 	"strings"
 
 	_const "github.com/apito-io/engine/const"
-	"github.com/apito-io/open_driver/system/mariadb"
-	"github.com/apito-io/open_driver/system/mysql"
-	"github.com/apito-io/open_driver/system/postgres"
 	"github.com/apito-io/open_driver/system/sqlite"
 	"github.com/apito-io/engine/interfaces"
 	"github.com/apito-io/engine/models"
 )
 
-// GetSQLSystemDriver routes to the per-engine open-core system SQL driver.
+// GetSQLSystemDriver opens the SQL system driver. The system (control-plane)
+// database is SQLite; other SQL engines were removed (archived on branch
+// archive/non-sqlite-system-drivers).
 func GetSQLSystemDriver(cfg *models.Config, cred *models.DriverCredentials) (interfaces.ApitoSystemDB, error) {
 	if cred == nil {
 		return nil, fmt.Errorf("driver credentials are required")
@@ -24,13 +23,7 @@ func GetSQLSystemDriver(cfg *models.Config, cred *models.DriverCredentials) (int
 	switch engine {
 	case strings.ToLower(_const.SQLiteDriver):
 		return sqlite.GetSQLiteSystemDriver(cfg, cred)
-	case strings.ToLower(_const.PostgreSQLDriver):
-		return postgres.GetPostgresSystemDriver(cfg, cred)
-	case strings.ToLower(_const.MySQLDriver):
-		return mysql.GetMySQLSystemDriver(cfg, cred)
-	case strings.ToLower(_const.MariaDBDriver):
-		return mariadb.GetMariaDBSystemDriver(cfg, cred)
 	default:
-		return nil, fmt.Errorf("unsupported SQL system engine: %s", cred.Engine)
+		return nil, fmt.Errorf("unsupported system database engine %q: the system database must be SQLite", cred.Engine)
 	}
 }

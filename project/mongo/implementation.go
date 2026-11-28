@@ -90,12 +90,12 @@ func (m *MongoDriver) InitProjectBase(ctx context.Context, param *models.CommonS
 	}
 
 	media := fmt.Sprintf("p_%s_files", pid)
-	if err := m.Database.CreateCollection(ctx, media); err != nil {
+	if err := m.createCollectionIfMissing(ctx, media); err != nil {
 		return err
 	}
 
 	relation := fmt.Sprintf("p_%s_relation", pid)
-	if err := m.Database.CreateCollection(ctx, relation); err != nil {
+	if err := m.createCollectionIfMissing(ctx, relation); err != nil {
 		return err
 	}
 	relColl := m.Database.Collection(relation)
@@ -104,7 +104,10 @@ func (m *MongoDriver) InitProjectBase(ctx context.Context, param *models.CommonS
 	}
 
 	main := fmt.Sprintf("p_%s", pid)
-	if err := m.Database.CreateCollection(ctx, main); err != nil {
+	if err := m.createCollectionIfMissing(ctx, main); err != nil {
+		return err
+	}
+	if err := m.createCollectionIfMissing(ctx, fmt.Sprintf("p_%s_users", pid)); err != nil {
 		return err
 	}
 	if err := ensureMongoDocumentIndexes(ctx, m.Database.Collection(main)); err != nil {
@@ -445,183 +448,9 @@ func (m *MongoDriver) GetProject(ctx context.Context, id string) (*models.Projec
 	return &project, nil
 }
 
-// GetSingleProjectDocument gets a single document from a project
-func (m *MongoDriver) GetSingleProjectDocument(ctx context.Context, param *models.CommonSystemParams) (*types.DefaultDocumentStructure, error) {
-	// Handle intersection results
-	if param.ResolveParams != nil {
-		if val, ok := param.ResolveParams.Args["intersect"].(bool); ok {
-			param.IsIntersectionResult = val
-		}
-	}
 
-	// Build filter
-	filter := bson.M{"_id": param.DocumentID}
-	mergeQueryFilterBSON(m.Conf, param, filter)
 
-	// Get collection name
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
 
-	// Query the document
-	collection := m.Database.Collection(collectionName)
-	var doc types.DefaultDocumentStructure
-	err := collection.FindOne(ctx, filter).Decode(&doc)
-	if err != nil {
-		if err == mongo.ErrNoDocuments {
-			return nil, errors.New("no result found with this request id")
-		}
-		return nil, err
-	}
-	if !mongoOwnReadAllowed(param, &doc) {
-		return nil, errors.New("no result found with this request id")
-	}
-
-	// Handle payload for non-system requests
-	if !param.IsSystemRequest {
-		utility.HandlePayload(param.Model, doc.Data)
-	}
-
-	return &doc, nil
-}
-
-// DeleteDocumentFromProject deletes a document from a project
-func (m *MongoDriver) DeleteDocumentFromProject(ctx context.Context, param *models.CommonSystemParams) error {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
-
-	collection := m.Database.Collection(collectionName)
-	filter := bson.M{"_id": param.DocumentID}
-	mergeQueryFilterBSON(m.Conf, param, filter)
-
-	_, err := collection.DeleteOne(ctx, filter)
-	return err
-}
-
-// QueryMultiDocumentOfProject retrieves multiple documents from a project
-func (m *MongoDriver) QueryMultiDocumentOfProject(ctx context.Context, param *models.CommonSystemParams) ([]*types.DefaultDocumentStructure, error) {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
-
-	collection := m.Database.Collection(collectionName)
-	findOpts := options.Find()
-	_, ownRead := utility.OwnReadUserID(param)
-
-	// Build filter
-	filter := bson.M{}
-	if param.Model != nil && strings.TrimSpace(param.Model.Name) != "" {
-		filter["type"] = param.Model.Name
-	}
-
-	// Apply pagination if provided in resolve params
-	if param.ResolveParams != nil {
-		if skip, ok := param.ResolveParams.Args["skip"].(int); ok {
-			if !ownRead {
-				findOpts.SetSkip(int64(skip))
-			}
-		}
-		if limit, ok := param.ResolveParams.Args["limit"].(int); ok {
-			if !ownRead {
-				findOpts.SetLimit(int64(limit))
-			}
-		}
-
-		// Apply sorting if provided
-		if sort, ok := param.ResolveParams.Args["sort"].(map[string]interface{}); ok {
-			sortDoc := bson.D{}
-			for field, direction := range sort {
-				value := 1
-				if direction == "desc" {
-					value = -1
-				}
-				sortDoc = append(sortDoc, bson.E{Key: field, Value: value})
-			}
-			findOpts.SetSort(sortDoc)
-		}
-
-		// Apply where filter if provided
-		if where, ok := param.ResolveParams.Args["where"].(map[string]interface{}); ok {
-			for k, v := range where {
-				filter[k] = v
-			}
-		}
-	}
-	mergeQueryFilterBSON(m.Conf, param, filter)
-	mergeOwnReadFilterBSON(param, filter)
-
-	cursor, err := collection.Find(ctx, filter, findOpts)
-	if err != nil {
-		return nil, err
-	}
-	defer cursor.Close(ctx)
-
-	var results []*types.DefaultDocumentStructure
-	if err = cursor.All(ctx, &results); err != nil {
-		return nil, err
-	}
-	if ownRead {
-		filtered := results[:0]
-		for _, doc := range results {
-			if mongoOwnReadAllowed(param, doc) {
-				filtered = append(filtered, doc)
-			}
-		}
-		results = applyMongoOwnReadPagination(filtered, param)
-	}
-
-	// Handle payload for non-system requests
-	if !param.IsSystemRequest {
-		for _, doc := range results {
-			utility.HandlePayload(param.Model, doc.Data)
-		}
-	}
-
-	return results, nil
-}
-
-// CountMultiDocumentOfProject counts documents in a project
-func (m *MongoDriver) CountMultiDocumentOfProject(ctx context.Context, param *models.CommonSystemParams, previewModel bool) (int, error) {
-	collection := m.Database.Collection(fmt.Sprintf("p_%s", param.ProjectID))
-	filter := bson.M{}
-
-	// Apply filter if provided in resolve params
-	if param.ResolveParams != nil {
-		if where, ok := param.ResolveParams.Args["where"].(map[string]interface{}); ok {
-			for key, value := range where {
-				filter[key] = value
-			}
-		}
-	}
-	if param.Model != nil && strings.TrimSpace(param.Model.Name) != "" {
-		filter["type"] = param.Model.Name
-	}
-	mergeQueryFilterBSON(m.Conf, param, filter)
-	_, ownRead := utility.OwnReadUserID(param)
-	mergeOwnReadFilterBSON(param, filter)
-
-	if ownRead {
-		cursor, err := collection.Find(ctx, filter)
-		if err != nil {
-			return 0, err
-		}
-		defer cursor.Close(ctx)
-
-		var docs []*types.DefaultDocumentStructure
-		if err := cursor.All(ctx, &docs); err != nil {
-			return 0, err
-		}
-		count := 0
-		for _, doc := range docs {
-			if mongoOwnReadAllowed(param, doc) {
-				count++
-			}
-		}
-		return count, nil
-	}
-
-	count, err := collection.CountDocuments(ctx, filter)
-	if err != nil {
-		return 0, err
-	}
-
-	return int(count), nil
-}
 
 // Unimplemented interface methods - these will return "not implemented" errors until implemented
 
@@ -644,8 +473,7 @@ func (m *MongoDriver) AddModel(ctx context.Context, project *models.Project, mod
 	}
 
 	collectionName := model.Name
-	err := m.Database.CreateCollection(ctx, collectionName)
-	if err != nil {
+	if err := m.createCollectionIfMissing(ctx, collectionName); err != nil {
 		return nil, err
 	}
 
@@ -656,8 +484,7 @@ func (m *MongoDriver) AddModel(ctx context.Context, project *models.Project, mod
 		Options: indexOpts,
 	}
 
-	_, err = collection.Indexes().CreateOne(ctx, indexModel)
-	if err != nil {
+	if _, err := collection.Indexes().CreateOne(ctx, indexModel); err != nil {
 		return nil, err
 	}
 
@@ -681,17 +508,27 @@ func (m *MongoDriver) AddFieldToModel(ctx context.Context, param *models.CommonS
 			for i, field := range targetModel.Fields {
 				if field.Identifier == param.FieldInfo.Identifier {
 					targetModel.Fields[i] = param.FieldInfo
+					if err := m.ensureFieldIndexesFor(ctx, param.ProjectID, targetModel.Name, param.FieldInfo); err != nil {
+						return nil, err
+					}
 					return targetModel, nil
 				}
 			}
 		}
 		for _, existing := range targetModel.Fields {
 			if existing != nil && existing.Identifier == param.FieldInfo.Identifier {
+				// Already in the schema (the caller adds it first): still make sure its indexes exist.
+				if err := m.ensureFieldIndexesFor(ctx, param.ProjectID, targetModel.Name, param.FieldInfo); err != nil {
+					return nil, err
+				}
 				return targetModel, nil
 			}
 		}
 		// Add new field
 		targetModel.Fields = append(targetModel.Fields, param.FieldInfo)
+		if err := m.ensureFieldIndexesFor(ctx, param.ProjectID, targetModel.Name, param.FieldInfo); err != nil {
+			return nil, err
+		}
 	} else {
 		// Adding to a nested/repeated group
 		depth := m.searchAndAppend(targetModel.Fields, isUpdate, parent_field, param.FieldInfo, 0)
@@ -703,67 +540,6 @@ func (m *MongoDriver) AddFieldToModel(ctx context.Context, param *models.CommonS
 	return targetModel, nil
 }
 
-func (m *MongoDriver) RenameModel(ctx context.Context, project *models.Project, modelName, newName string) error {
-	// Check if the new name already exists
-	for _, model := range project.Schema.Models {
-		if model.Name == newName {
-			return errors.New("model with this name already exists")
-		}
-	}
-
-	// Find the model to rename
-	var modelToRename *models.ModelType
-	for _, model := range project.Schema.Models {
-		if model.Name == modelName {
-			modelToRename = model
-			break
-		}
-	}
-
-	if modelToRename == nil {
-		return errors.New("model not found")
-	}
-
-	// Rename the collection
-	oldCollection := m.Database.Collection(modelName)
-	newCollection := m.Database.Collection(newName)
-
-	// Get all documents from old collection
-	cursor, err := oldCollection.Find(ctx, bson.M{})
-	if err != nil {
-		return err
-	}
-	defer cursor.Close(ctx)
-
-	// Create new collection
-	err = m.Database.CreateCollection(ctx, newName)
-	if err != nil {
-		return err
-	}
-
-	// Transfer documents to new collection
-	for cursor.Next(ctx) {
-		var doc bson.M
-		if err := cursor.Decode(&doc); err != nil {
-			return err
-		}
-		_, err = newCollection.InsertOne(ctx, doc)
-		if err != nil {
-			return err
-		}
-	}
-
-	// Drop old collection
-	err = oldCollection.Drop(ctx)
-	if err != nil {
-		return err
-	}
-
-	// Update model name in schema
-	modelToRename.Name = newName
-
-	return nil
-}
 
 func (m *MongoDriver) ConvertModel(ctx context.Context, project *models.Project, modelName string) error {
 	// Find the model to convert
@@ -811,47 +587,8 @@ func (m *MongoDriver) ConvertModel(ctx context.Context, project *models.Project,
 	return nil
 }
 
-func (m *MongoDriver) DropModel(ctx context.Context, project *models.Project, modelName string) error {
-	// Find and remove the model from schema
-	var updatedModels []*models.ModelType
-	for _, model := range project.Schema.Models {
-		if model.Name != modelName {
-			updatedModels = append(updatedModels, model)
-		}
-	}
 
-	if len(updatedModels) == len(project.Schema.Models) {
-		return errors.New("model not found")
-	}
 
-	project.Schema.Models = updatedModels
-
-	// Drop the collection
-	collection := m.Database.Collection(modelName)
-	return collection.Drop(ctx)
-}
-
-func (m *MongoDriver) CreateIndex(ctx context.Context, param *models.CommonSystemParams, fieldName string, parent_field string) error {
-	collection := m.Database.Collection(param.Model.Name)
-
-	// Create index options
-	indexOpts := options.Index().SetName(fieldName + "_index")
-
-	// Create index model
-	indexModel := mongo.IndexModel{
-		Keys:    bson.D{bson.E{Key: fieldName, Value: 1}},
-		Options: indexOpts,
-	}
-
-	_, err := collection.Indexes().CreateOne(ctx, indexModel)
-	return err
-}
-
-func (m *MongoDriver) DropIndex(ctx context.Context, param *models.CommonSystemParams, indexName string) error {
-	collection := m.Database.Collection(param.Model.Name)
-	err := collection.Indexes().DropOne(ctx, indexName)
-	return err
-}
 
 func (m *MongoDriver) AddRelationFields(ctx context.Context, from *models.ConnectionType, to *models.ConnectionType) error {
 	// Create relation collection name
@@ -1192,7 +929,7 @@ func (m *MongoDriver) GetSingleProjectDocumentRevisions(ctx context.Context, par
 	filter := bson.M{
 		"$or": []bson.M{
 			{"meta.root_revision_id": param.DocumentID},
-			{"_id": param.DocumentID},
+			{"id": param.DocumentID},
 		},
 		"meta.revision": true,
 	}
@@ -1240,7 +977,7 @@ func (m *MongoDriver) GetSingleRawDocumentFromProject(ctx context.Context, param
 	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
 
 	collection := m.Database.Collection(collectionName)
-	filter := bson.M{"_id": param.DocumentID}
+	filter := docIDFilter(param.DocumentID)
 
 	var doc types.DefaultDocumentStructure
 	err := collection.FindOne(ctx, filter).Decode(&doc)
@@ -1326,15 +1063,6 @@ func (m *MongoDriver) AddTeamMetaInfo(ctx context.Context, users []*models.Syste
 	return teams, nil
 }
 
-func (m *MongoDriver) DeleteDocumentsFromProject(ctx context.Context, param *models.CommonSystemParams) error {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
-
-	collection := m.Database.Collection(collectionName)
-	filter := bson.M{"_id": bson.M{"$in": param.DocumentIDs}}
-
-	_, err := collection.DeleteMany(ctx, filter)
-	return err
-}
 
 // DeleteDocumentRelation deletes all relations or data in pivot tables from the project.
 func (m *MongoDriver) DeleteDocumentRelation(ctx context.Context, param *models.CommonSystemParams) error {
@@ -1522,75 +1250,6 @@ func (m *MongoDriver) CountDocOfProjectBytes(ctx context.Context, param *models.
 	return resp, nil
 }
 
-func (m *MongoDriver) AggregateDocOfProject(ctx context.Context, param *models.CommonSystemParams) (interface{}, error) {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
-
-	collection := m.Database.Collection(collectionName)
-	pipeline := mongo.Pipeline{}
-
-	// Add match stage if filter exists
-	match := bson.M{}
-	if param.ResolveParams != nil {
-		if where, ok := param.ResolveParams.Args["where"].(map[string]interface{}); ok {
-			for k, v := range where {
-				match[k] = v
-			}
-		}
-	}
-	if param.Model != nil && strings.TrimSpace(param.Model.Name) != "" {
-		match["type"] = param.Model.Name
-	}
-	mergeQueryFilterBSON(m.Conf, param, match)
-	_, ownRead := utility.OwnReadUserID(param)
-	mergeOwnReadFilterBSON(param, match)
-	if ownRead {
-		cursor, err := collection.Find(ctx, match)
-		if err != nil {
-			return nil, err
-		}
-		defer cursor.Close(ctx)
-
-		var docs []*types.DefaultDocumentStructure
-		if err := cursor.All(ctx, &docs); err != nil {
-			return nil, err
-		}
-		count := 0
-		for _, doc := range docs {
-			if mongoOwnReadAllowed(param, doc) {
-				count++
-			}
-		}
-		return map[string]interface{}{"count": count}, nil
-	}
-	if len(match) > 0 {
-		pipeline = append(pipeline, bson.D{bson.E{Key: "$match", Value: match}})
-	}
-
-	// Add group stage
-	pipeline = append(pipeline, bson.D{
-		bson.E{Key: "$group", Value: bson.D{
-			bson.E{Key: "_id", Value: nil},
-			bson.E{Key: "count", Value: bson.D{bson.E{Key: "$sum", Value: 1}}},
-		}},
-	})
-
-	cursor, err := collection.Aggregate(ctx, pipeline)
-	if err != nil {
-		return nil, err
-	}
-	defer cursor.Close(ctx)
-
-	var results []bson.M
-	if err = cursor.All(ctx, &results); err != nil {
-		return nil, err
-	}
-
-	if len(results) == 0 {
-		return map[string]interface{}{"count": 0}, nil
-	}
-
-	return results[0], nil
-}
 
 func (m *MongoDriver) AggregateDocOfProjectBytes(ctx context.Context, param *models.CommonSystemParams) ([]byte, error) {
 	// Get the aggregation result
@@ -1612,37 +1271,7 @@ func (m *MongoDriver) AggregateDocOfProjectBytes(ctx context.Context, param *mod
 	return resp, nil
 }
 
-func (m *MongoDriver) DropField(ctx context.Context, param *models.CommonSystemParams) error {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
 
-	collection := m.Database.Collection(collectionName)
-
-	filter := bson.M{}
-
-	// Update all documents to unset the field
-	update := bson.M{
-		"$unset": bson.M{
-			param.FieldInfo.Identifier: "",
-		},
-	}
-
-	_, err := collection.UpdateMany(ctx, filter, update)
-	return err
-}
-
-func (m *MongoDriver) RenameField(ctx context.Context, oldFieldName string, repeatedFieldGroup string, param *models.CommonSystemParams) error {
-	collection := m.Database.Collection(param.Model.Name)
-
-	// Update all documents to rename the field
-	update := bson.M{
-		"$rename": bson.M{
-			oldFieldName: param.FieldInfo.Identifier,
-		},
-	}
-
-	_, err := collection.UpdateMany(ctx, bson.M{}, update)
-	return err
-}
 
 // Additional methods needed to satisfy the interface
 
@@ -1684,141 +1313,7 @@ func (m *MongoDriver) searchAndAppend(fields []*models.FieldInfo, isUpdate bool,
 	return 0 // Parent not found
 }
 
-// AddDocumentToProject adds a document to a project
-func (m *MongoDriver) AddDocumentToProject(ctx context.Context, param *models.CommonSystemParams, doc *types.DefaultDocumentStructure) (interface{}, error) {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
 
-	collection := m.Database.Collection(collectionName)
-
-	// Generate new ObjectId and set it as the Key
-	objectID := primitive.NewObjectID().Hex()
-	doc.Key = objectID
-	doc.ID = objectID
-
-	row := map[string]interface{}{}
-	if err := runDocumentPreInsertHook(m.Conf, ctx, param, row); err != nil {
-		return nil, err
-	}
-	mergeHookRowIntoDocData(doc, row)
-	if err := runDocumentPreInsertDocHook(m.Conf, ctx, param, doc); err != nil {
-		return nil, err
-	}
-
-	_, err := collection.InsertOne(ctx, doc)
-	if err != nil {
-		return nil, err
-	}
-
-	return doc, nil
-}
-
-// UpdateDocumentOfProject updates a document in a project
-func (m *MongoDriver) UpdateDocumentOfProject(ctx context.Context, param *models.CommonSystemParams, doc *types.DefaultDocumentStructure, replace bool) error {
-	collectionName := fmt.Sprintf("p_%s", param.ProjectID)
-
-	collection := m.Database.Collection(collectionName)
-
-	// Update metadata
-	doc.Meta.UpdatedAt = utility.GetCurrentTime()
-	if doc.Meta.LastModifiedBy == nil {
-		doc.Meta.LastModifiedBy = &types.SystemUser{}
-	}
-
-	// If created by is null, assign default values
-	if doc.Meta.CreatedBy == nil {
-		doc.Meta.CreatedAt = utility.GetCurrentTime()
-		doc.Meta.CreatedBy = &types.SystemUser{
-			ID: param.UserID,
-		}
-	}
-
-	// Update last modified by
-	doc.Meta.LastModifiedBy.ID = param.UserID
-
-	// Check if we need to keep revision
-	var keepRevision bool
-	switch param.Plan {
-	case "pro":
-		keepRevision = true
-	default:
-		// published -> draft
-		if doc.Meta.Status == "published" && param.DocPublishStatus == "draft" {
-			keepRevision = true
-		}
-	}
-
-	if keepRevision {
-		// Generate new UUID for the document
-		newUUID := utility.NewID()
-		doc.ID = newUUID
-		doc.Key = newUUID
-
-		doc.Meta.Status = param.DocPublishStatus
-		// Create a new copy with new ID
-		_, err := collection.InsertOne(ctx, doc)
-		if err != nil {
-			return err
-		}
-
-		// Get the old document
-		raw, err := m.GetSingleRawDocumentFromProject(ctx, param)
-		if err != nil {
-			return err
-		}
-		oldDoc := raw.(*types.DefaultDocumentStructure)
-
-		// Update the old document with revision info
-		oldDoc.Meta.RootRevisionID = newUUID
-		oldDoc.Meta.Revision = true
-		oldDoc.Meta.RevisionAt = utility.GetCurrentTime()
-
-		_, err = collection.UpdateOne(ctx, bson.M{"_id": oldDoc.ID}, bson.M{"$set": oldDoc})
-		if err != nil {
-			return err
-		}
-		return nil
-	}
-
-	if doc.Meta.Status == "" {
-		doc.Meta.Status = param.DocPublishStatus
-	}
-
-	// Check if document exists for single page data
-	if param.SinglePageData {
-		var existingDoc types.DefaultDocumentStructure
-		ef := bson.M{"_id": doc.ID}
-		mergeQueryFilterBSON(m.Conf, param, ef)
-		err := collection.FindOne(ctx, ef).Decode(&existingDoc)
-		if err != nil {
-			if err == mongo.ErrNoDocuments {
-				// Document doesn't exist, create it
-				_, err = collection.InsertOne(ctx, doc)
-				if err != nil {
-					return err
-				}
-				return nil
-			}
-			return err
-		}
-	}
-
-	// Update or replace the document
-	upf := bson.M{"_id": doc.ID}
-	mergeQueryFilterBSON(m.Conf, param, upf)
-	if replace {
-		_, err := collection.ReplaceOne(ctx, upf, doc)
-		if err != nil {
-			return err
-		}
-	} else {
-		_, err := collection.UpdateOne(ctx, upf, bson.M{"$set": doc})
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
 
 // GetProjectUser retrieves a user profile by phone, email, and project ID
 func (m *MongoDriver) GetProjectUser(ctx context.Context, phone, email, projectId string) (*types.DefaultDocumentStructure, error) {

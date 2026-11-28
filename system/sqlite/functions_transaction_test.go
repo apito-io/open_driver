@@ -16,7 +16,7 @@ import (
 // SQLite triggers abort the second INSERT inside RunInTx so we verify the whole PersistProjectModelTypes call rolls back.
 
 func TestPersistProjectModelTypes_secondInsertFails_rollsBackDeleteAndFirstInsert(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -71,7 +71,7 @@ END;
 }
 
 func TestSyncProjectTokens_secondInsertFails_restoresPriorTokens(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())

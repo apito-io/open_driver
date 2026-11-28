@@ -146,7 +146,8 @@ func (m *MongoDriver) GetProjectFile(ctx context.Context, fileID string) (*model
 		return nil, err
 	}
 	var file models.ProjectFile
-	err = coll.FindOne(ctx, bson.M{"id": fileID}).Decode(&file)
+	// ProjectFile.ID is stored as _id (its bson tag); legacy rows may carry id.
+	err = coll.FindOne(ctx, bson.M{"$or": bson.A{bson.M{"_id": fileID}, bson.M{"id": fileID}}}).Decode(&file)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +202,7 @@ func (m *MongoDriver) DeleteProjectFiles(ctx context.Context, ids []string) erro
 	if err != nil {
 		return err
 	}
-	_, err = coll.DeleteMany(ctx, bson.M{"id": bson.M{"$in": ids}})
+	_, err = coll.DeleteMany(ctx, bson.M{"$or": bson.A{bson.M{"_id": bson.M{"$in": ids}}, bson.M{"id": bson.M{"$in": ids}}}})
 	return err
 }
 

@@ -10,8 +10,8 @@ import (
 )
 
 func TestRunMigrationAddsAccessTokensColumn(t *testing.T) {
-	cfg := &models.Config{}
-	cred := &models.DriverCredentials{Engine: "sqlite", Database: ":memory:"}
+	cfg := &models.Config{DefaultDatabaseDir: t.TempDir()}
+	cred := &models.DriverCredentials{Engine: "sqlite", Database: "system"}
 	drv, err := GetSQLiteSystemDriver(cfg, cred)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = drv.Close() })

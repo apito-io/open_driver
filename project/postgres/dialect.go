@@ -5,6 +5,7 @@ import (
 
 	_const "github.com/apito-io/engine/const"
 	"github.com/apito-io/open_driver/project/sqlcommon"
+	"github.com/apito-io/open_driver/project/sqldriver"
 	"github.com/apito-io/engine/models"
 	"github.com/uptrace/bun"
 )
@@ -30,5 +31,5 @@ func (postgresDialect) RunDDLBatch(ctx context.Context, drv *sqlcommon.Driver, f
 }
 
 func (postgresDialect) RootResolverQueryBuilder(conf *models.Config, param *models.CommonSystemParams, returnCount bool) (string, []interface{}, error) {
-	return RootResolverQueryBuilder(conf, param, returnCount)
+	return sqldriver.RootResolverQueryBuilder(conf, param, returnCount)
 }

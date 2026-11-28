@@ -13,7 +13,7 @@ import (
 )
 
 func TestCreateUserRoundTripSQLite(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bunNewSQLite(sqldb)

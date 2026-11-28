@@ -1,23 +1,16 @@
+// Package sqlite opens SQLite project databases with the shared SQL driver.
 package sqlite
 
 import (
-	"sync"
-
 	_const "github.com/apito-io/engine/const"
-	"github.com/apito-io/engine/interfaces"
 	"github.com/apito-io/engine/models"
 	"github.com/apito-io/open_driver/project/sqlcommon"
+	"github.com/apito-io/open_driver/project/sqldriver"
 )
 
-// Driver is the SQLite project SQL driver.
-type Driver struct {
-	sqlcommon.Driver
-	// relationEnsure skips a full schema DDL walk after the first success for this signature.
-	relationEnsure struct {
-		mu  sync.Mutex
-		sig string
-	}
-}
+// Driver is the shared SQL project driver (kept as an alias so existing
+// importers keep compiling).
+type Driver = sqldriver.Driver
 
 // GetDriver opens a SQLite project driver.
 func GetDriver(cfg *models.Config, cred *models.DriverCredentials) (*Driver, error) {
@@ -26,39 +19,12 @@ func GetDriver(cfg *models.Config, cred *models.DriverCredentials) (*Driver, err
 	}
 	ec := *cred
 	ec.Engine = _const.SQLiteDriver
-	base, err := sqlcommon.OpenDriver(cfg, &ec, sqliteDialect{})
+	base, err := sqlcommon.OpenDriver(cfg, &ec, sqldriver.SQLiteDialect{})
 	if err != nil {
 		return nil, err
 	}
-	return &Driver{Driver: *base}, nil
+	return sqldriver.NewDriver(base), nil
 }
 
 // ApplySQLiteConnectionPragmas re-exported for pro/libsql callers.
 var ApplySQLiteConnectionPragmas = sqlcommon.ApplySQLiteConnectionPragmas
-
-// BuildPostgresDSN re-export for cross-engine callers.
-var BuildPostgresDSN = sqlcommon.BuildPostgresDSN
-
-// QuotePGIdent re-export for DDL helpers.
-var QuotePGIdent = sqlcommon.QuotePGIdent
-
-// QuoteMySQLIdent re-export for DDL helpers.
-var QuoteMySQLIdent = sqlcommon.QuoteMySQLIdent
-
-var _ interfaces.ProjectDBInterface = (*Driver)(nil)
-var _ sqlcommon.BunDriver = (*Driver)(nil)
-var _ sqlcommon.SQLDriverCarrier = (*Driver)(nil)
-
-func (d *Driver) SQLDriverShell() *sqlcommon.Driver {
-	if d == nil {
-		return nil
-	}
-	return &d.Driver
-}
-
-func (d *Driver) SQLEngineName() string {
-	if d == nil || d.DriverCredential == nil {
-		return ""
-	}
-	return d.DriverCredential.Engine
-}

@@ -18,7 +18,7 @@ import (
 )
 
 func TestEnsureSystemBootstrap_SeedsAdminAndStarterGraph(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -80,7 +80,7 @@ func TestEnsureSystemBootstrap_SeedsAdminAndStarterGraph(t *testing.T) {
 }
 
 func TestGetProjectWithRolesAndPermission_NoProjectWithRolesTable(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -101,7 +101,7 @@ func TestGetProjectWithRolesAndPermission_NoProjectWithRolesTable(t *testing.T) 
 }
 
 func TestUpdateProject_persistsModelTypes(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -140,7 +140,7 @@ func TestUpdateProject_persistsModelTypes(t *testing.T) {
 }
 
 func TestUpdateProject_persistsPlugins(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -177,7 +177,7 @@ func TestUpdateProject_persistsPlugins(t *testing.T) {
 }
 
 func TestUpdateProject_removesOrphanModelTypes(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -236,7 +236,7 @@ func TestUpdateProject_removesOrphanModelTypes(t *testing.T) {
 }
 
 func TestUpsertModelType_updatesOneRowLeavesOtherUnchanged(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -285,7 +285,7 @@ func TestUpsertModelType_updatesOneRowLeavesOtherUnchanged(t *testing.T) {
 }
 
 func TestTouchProjectUpdatedAt_changesProjectsTimestamp(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -308,7 +308,7 @@ func TestTouchProjectUpdatedAt_changesProjectsTimestamp(t *testing.T) {
 }
 
 func TestCreateProject_persistsSchemaModelsOnInsert(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())
@@ -371,7 +371,7 @@ func TestCreateProject_persistsSchemaModelsOnInsert(t *testing.T) {
 }
 
 func TestEnsureBootstrapOrgTeamProjectWithStarterCreate_InvokesFnOnce(t *testing.T) {
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := bun.NewDB(sqldb, sqlitedialect.New())

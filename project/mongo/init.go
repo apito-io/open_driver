@@ -86,7 +86,7 @@ func GetProjectMongoDriver(conf *models.Config, driverCredentials *models.Driver
 	ctx, cancel := context.WithTimeout(context.Background(), bootstrapTimeout)
 	defer cancel()
 
-	opts := options.Client().ApplyURI(connectionURI)
+	opts := options.Client().ApplyURI(connectionURI).SetRegistry(apitoBSONRegistry())
 	if useSRV {
 		opts.SetServerAPIOptions(options.ServerAPI(options.ServerAPIVersion1))
 		opts.SetServerSelectionTimeout(bootstrapTimeout - 2*time.Second)

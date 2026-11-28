@@ -1,16 +1,16 @@
+// Package mariadb opens MariaDB project databases with the shared SQL driver
+// (project/sqldriver) and the MariaDB dialect.
 package mariadb
 
 import (
 	_const "github.com/apito-io/engine/const"
-	"github.com/apito-io/open_driver/project/sqlcommon"
-	"github.com/apito-io/engine/interfaces"
 	"github.com/apito-io/engine/models"
+	"github.com/apito-io/open_driver/project/sqlcommon"
+	"github.com/apito-io/open_driver/project/sqldriver"
 )
 
-// Driver is the MariaDB project SQL driver.
-type Driver struct {
-	sqlcommon.Driver
-}
+// Driver is the shared SQL project driver.
+type Driver = sqldriver.Driver
 
 // GetDriver opens a MariaDB project driver.
 func GetDriver(cfg *models.Config, cred *models.DriverCredentials) (*Driver, error) {
@@ -23,28 +23,8 @@ func GetDriver(cfg *models.Config, cred *models.DriverCredentials) (*Driver, err
 	if err != nil {
 		return nil, err
 	}
-	return &Driver{Driver: *base}, nil
+	return sqldriver.NewDriver(base), nil
 }
 
-var BuildPostgresDSN = sqlcommon.BuildPostgresDSN
-var QuotePGIdent = sqlcommon.QuotePGIdent
-var QuoteMySQLIdent = sqlcommon.QuoteMySQLIdent
-
-var _ interfaces.ProjectDBInterface = (*Driver)(nil)
-var _ sqlcommon.BunDriver = (*Driver)(nil)
-
-func (d *Driver) SQLDriverShell() *sqlcommon.Driver {
-	if d == nil {
-		return nil
-	}
-	return &d.Driver
-}
-
-func (d *Driver) SQLEngineName() string {
-	if d == nil || d.DriverCredential == nil {
-		return ""
-	}
-	return d.DriverCredential.Engine
-}
-
-var _ sqlcommon.SQLDriverCarrier = (*Driver)(nil)
+// Dialect returns the MariaDB dialect (for callers that build a driver by hand).
+func Dialect() sqlcommon.Dialect { return mariadbDialect{} }

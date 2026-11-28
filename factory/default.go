@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"context"
 	"strings"
 
 	_const "github.com/apito-io/engine/const"
@@ -39,3 +40,10 @@ func (f *DefaultFactory) CreateSystemDriver(conf *models.Config, engineConfig *m
 func (f *DefaultFactory) CreateProjectDriver(conf *models.Config, engineConfig *models.DriverCredentials) (interfaces.ProjectDBInterface, error) {
 	return project.CreateOpenCoreProjectDriver(conf, engineConfig)
 }
+
+// CheckConnection implements interfaces.ConnectionChecker.
+func (f *DefaultFactory) CheckConnection(ctx context.Context, conf *models.Config, creds *models.DriverCredentials) (interfaces.ConnectionCheck, error) {
+	return project.CheckOpenCoreConnection(ctx, conf, creds)
+}
+
+var _ interfaces.ConnectionChecker = (*DefaultFactory)(nil)

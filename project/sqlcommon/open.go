@@ -22,7 +22,6 @@ import (
 	"github.com/uptrace/bun/dialect/mysqldialect"
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/pgdriver"
 	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
@@ -94,7 +93,11 @@ func openBun(cfg *models.Config, cred *models.DriverCredentials) (*bun.DB, error
 	case _const.MySQLDriver, _const.MariaDBDriver:
 		dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
 			cred.User, cred.Password, cred.Host, cred.Port, cred.Database)
-		sqlDB, err = sql.Open("mysql", dsn)
+		if cred.Engine == _const.MySQLDriver {
+			sqlDB, err = openMySQLCompatDB(dsn) // MariaDB accepts IF [NOT] EXISTS DDL natively
+		} else {
+			sqlDB, err = sql.Open("mysql", dsn)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -102,11 +105,10 @@ func openBun(cfg *models.Config, cred *models.DriverCredentials) (*bun.DB, error
 		sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 		bunDB = bun.NewDB(sqlDB, mysqldialect.New())
 	case _const.PostgreSQLDriver:
-		dsn, err := BuildPostgresDSN(cred)
+		sqlDB, err = OpenPostgresSQLDB(cred)
 		if err != nil {
 			return nil, err
 		}
-		sqlDB = sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
 		sqlDB.SetConnMaxLifetime(10 * time.Minute)
 		sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 		bunDB = bun.NewDB(sqlDB, pgdialect.New())
