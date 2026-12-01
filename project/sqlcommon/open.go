@@ -9,7 +9,6 @@ import (
 	"log"
 	"net"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -71,9 +70,6 @@ func openBun(cfg *models.Config, cred *models.DriverCredentials) (*bun.DB, error
 		dbPath, err = utility.ExpandPath(dbPath)
 		if err != nil {
 			return nil, fmt.Errorf("failed to expand database path %s: %v", dbPath, err)
-		}
-		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
-			return nil, fmt.Errorf("create sqlite project directory %s: %w", filepath.Dir(dbPath), err)
 		}
 		dsn := fmt.Sprintf("file:%s?cache=shared&mode=rwc", dbPath)
 		sqldb, err := sql.Open(sqliteshim.ShimName, dsn)
