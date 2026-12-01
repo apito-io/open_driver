@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -83,6 +84,9 @@ func OpenSQLite(cfg *models.Config, cred *models.DriverCredentials) (*bun.DB, er
 }
 
 func openSQLiteFile(dbPath string) (*bun.DB, error) {
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		return nil, fmt.Errorf("create sqlite system directory %s: %w", filepath.Dir(dbPath), err)
+	}
 	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?cache=shared&mode=rwc", dbPath))
 	if err != nil {
 		return nil, err

@@ -11,3 +11,4 @@ __debug*
 # Local OSS engine data, same idea as apito/engine/db
 db/
 keys/
+.apito/
