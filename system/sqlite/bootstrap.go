@@ -85,6 +85,21 @@ func (d *Driver) EnsureBootstrapOrgTeamProjectWithStarterCreate(ctx context.Cont
 			if !errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("bootstrap GetProject: %w", err)
 			}
+			seeded, err := d.isStarterProjectSeeded(ctx)
+			if err != nil {
+				return fmt.Errorf("bootstrap check starter state: %w", err)
+			}
+			if seeded {
+				return nil
+			}
+			var projectCount int
+			if err := d.ORM.NewSelect().Model((*models.Project)(nil)).ColumnExpr("COUNT(*)").Scan(ctx, &projectCount); err != nil {
+				return fmt.Errorf("bootstrap count projects: %w", err)
+			}
+			if projectCount > 0 {
+				_ = d.markStarterProjectSeeded(ctx)
+				return nil
+			}
 			if fn == nil {
 				return fmt.Errorf("bootstrap: starter project create fn is nil")
 			}
@@ -92,11 +107,23 @@ func (d *Driver) EnsureBootstrapOrgTeamProjectWithStarterCreate(ctx context.Cont
 				ID:          starterID,
 				Name:        bootstrapmeta.StarterProjectName,
 				Description: "Starter project",
+				Roles: map[string]*models.Role{
+					"admin":  {SystemGenerated: true, IsAdmin: true},
+					"api":    {IsAdmin: false},
+					"member": {IsAdmin: false},
+				},
+				Settings: &models.ProjectSettings{Locals: []string{"en"}},
+				AuthenticationSettings: &models.AuthenticationSettings{
+					DefaultRegistrationRole: "member",
+				},
 			}
 			if err := fn(ctx, user.ID, proj); err != nil {
 				return fmt.Errorf("bootstrap create starter project: %w", err)
 			}
 		}
+		_ = d.markStarterProjectSeeded(ctx)
+	} else {
+		_ = d.markStarterProjectSeeded(ctx)
 	}
 
 	if err := d.ensureProjectSchemaRow(ctx, starterID); err != nil {
@@ -190,6 +217,16 @@ func (d *Driver) ensureProjectSettingsRow(ctx context.Context, projectID string)
 // (e.g. user already had default org/team and ensureBootstrapOrgTeamProject returned early).
 func (d *Driver) ensureStarterProjectDriver(ctx context.Context) error {
 	starterID := bootstrapmeta.ExistingStarterProjectID(ctx, d.GetProject)
+	proj, err := d.GetProject(ctx, starterID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("bootstrap load starter project: %w", err)
+	}
+	if proj == nil {
+		return nil
+	}
 	if err := d.ensureProjectDriverCredentials(ctx, starterID); err != nil {
 		return fmt.Errorf("bootstrap starter project driver: %w", err)
 	}
@@ -197,4 +234,40 @@ func (d *Driver) ensureStarterProjectDriver(ctx context.Context) error {
 		return fmt.Errorf("bootstrap starter project settings: %w", err)
 	}
 	return nil
+}
+
+const starterSeededStateKey = "starter_project_seeded"
+
+func (d *Driver) ensureBootstrapStateTable(ctx context.Context) error {
+	if d == nil || d.ORM == nil {
+		return nil
+	}
+	_, err := d.ORM.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS system_bootstrap_state (key VARCHAR(128) PRIMARY KEY, value TEXT NOT NULL)`)
+	return err
+}
+
+func (d *Driver) isStarterProjectSeeded(ctx context.Context) (bool, error) {
+	if err := d.ensureBootstrapStateTable(ctx); err != nil {
+		return false, err
+	}
+	var val string
+	err := d.ORM.QueryRowContext(ctx, `SELECT value FROM system_bootstrap_state WHERE key = ?`, starterSeededStateKey).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return val == "1", nil
+}
+
+func (d *Driver) markStarterProjectSeeded(ctx context.Context) error {
+	if err := d.ensureBootstrapStateTable(ctx); err != nil {
+		return err
+	}
+	if _, err := d.ORM.ExecContext(ctx, `DELETE FROM system_bootstrap_state WHERE key = ?`, starterSeededStateKey); err != nil {
+		return err
+	}
+	_, err := d.ORM.ExecContext(ctx, `INSERT INTO system_bootstrap_state (key, value) VALUES (?, '1')`, starterSeededStateKey)
+	return err
 }

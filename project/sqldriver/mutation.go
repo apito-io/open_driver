@@ -505,8 +505,7 @@ func sqliteLikeExecDropColumnTx(ctx context.Context, db bun.IDB, physicalTable, 
 }
 
 // sqliteLikeAlterDropColumn runs ALTER TABLE DROP COLUMN with Turso/libsql/SQLite fallbacks, then table rebuild.
-// Turso MCP on rosna tenant DB: sqlite_master showed 0 triggers on employee; CREATE TABLE mixed
-// inline role_id REFERENCES with a separate CONSTRAINT on tenant_id — plain DROP COLUMN fails (matches stock SQLite).
+// Covers SQLite/libSQL tables mixing inline FK REFERENCES with a separate CONSTRAINT and no triggers — plain DROP COLUMN fails.
 func sqliteLikeAlterDropColumn(ctx context.Context, db bun.IDB, physicalTable, column string) error {
 	tq := strings.ReplaceAll(physicalTable, "`", "``")
 	cq := strings.ReplaceAll(column, "`", "``")

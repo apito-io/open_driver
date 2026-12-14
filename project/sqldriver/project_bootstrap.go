@@ -506,9 +506,9 @@ func (d *Driver) DeleteProject(ctx context.Context, projectId string) error {
 		if err := d.DeleteProjectBase(ctx, &models.CommonSystemParams{ProjectID: pid}); err != nil {
 			return err
 		}
-		// Per-project SQLite files: drop tables then remove the file (shared template DB is untouched).
-		if d.Conf != nil && d.Conf.GeneralSQLiteFilePerProject {
-			if f := strings.TrimSpace(d.DriverCredential.File); f != "" {
+		// Per-project SQLite files: drop tables then remove dedicated project DB files (shared template DB is untouched).
+		if f := strings.TrimSpace(d.DriverCredential.File); f != "" && d.Conf != nil {
+			if d.Conf.GeneralSQLiteFilePerProject || f == "todo_notes.db" {
 				_ = d.ORM.Close()
 				dbPath := filepath.Join(d.Conf.DefaultDatabaseDir, f)
 				var expErr error

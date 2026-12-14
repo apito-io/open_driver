@@ -13,7 +13,7 @@ import (
 	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
-// rosna-like schema fragment: 1:1, 1:N, and M:N on food.
+// Sample multi-tenant restaurant schema fragment: 1:1, 1:N, and M:N on food.
 func testFoodRelationSchema() []*models.ModelType {
 	return []*models.ModelType{
 		{

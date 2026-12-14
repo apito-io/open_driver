@@ -12,6 +12,7 @@ import (
 	"github.com/apito-io/engine/utility"
 	"github.com/apito-io/types"
 	"github.com/uptrace/bun"
+	"github.com/apito-io/open_driver/system/bootstrapmeta"
 	"github.com/apito-io/open_driver/system/driverdefaults"
 )
 
@@ -780,7 +781,7 @@ func (d *Driver) BlacklistAToken(ctx context.Context, token map[string]interface
 // DeleteProjectFromSystem deletes a project and all related data using SQL
 func (d *Driver) DeleteProjectFromSystem(ctx context.Context, projectId string) error {
 	// Use a transaction to ensure all deletions succeed or fail together
-	return d.ORM.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := d.ORM.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// Join / satellite tables first (FK-safe order). Do not use Model((*map[string]interface{})(nil)) — bun rejects it.
 
 		_, err := tx.NewDelete().
@@ -867,6 +868,13 @@ func (d *Driver) DeleteProjectFromSystem(ctx context.Context, projectId string) 
 
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if projectId == bootstrapmeta.StarterProjectID || projectId == bootstrapmeta.PreviousStarterProjectID {
+		_ = d.markStarterProjectSeeded(ctx)
+	}
+	return nil
 }
 
 // AddWebhookToProject adds a webhook to a project using SQL

@@ -89,7 +89,7 @@ END;
 	require.Equal(t, 0, n)
 }
 
-// Mirrors Turso rosna tenant DB: mixed inline FK (role_id) + named CONSTRAINT (tenant_id); MCP showed 0 triggers.
+// Mirrors a multi-tenant SQLite schema with mixed inline FK (role_id) + named CONSTRAINT (tenant_id) and 0 triggers.
 func TestDeleteRelationDocuments_hasManyHasOne_mixedFKLikeTursoSchema(t *testing.T) {
 	ctx := context.Background()
 	sqldb, err := sql.Open(sqliteshim.ShimName, "file::memory:?cache=shared")

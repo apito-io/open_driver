@@ -398,3 +398,38 @@ func TestEnsureBootstrapOrgTeamProjectWithStarterCreate_InvokesFnOnce(t *testing
 	require.NoError(t, err)
 	require.Equal(t, 1, fnCalls)
 }
+
+func TestEnsureSystemBootstrap_DeletedStarterNotRecreatedOnRestart(t *testing.T) {
+	sqldb, err := sql.Open(sqliteshim.ShimName, memDSN(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqldb.Close() })
+	db := bun.NewDB(sqldb, sqlitedialect.New())
+	drv := testSystemDriver(db, &models.Config{
+		SystemDatabaseEngine: "coredb",
+	}, nil)
+	ctx := context.Background()
+	require.NoError(t, drv.RunMigration(ctx))
+	require.NoError(t, drv.EnsureSystemBootstrap(ctx))
+
+	proj, err := drv.GetProject(ctx, bootstrapmeta.StarterProjectID)
+	require.NoError(t, err)
+	require.NotNil(t, proj)
+	require.NotNil(t, proj.AuthenticationSettings)
+	require.Equal(t, "member", proj.AuthenticationSettings.DefaultRegistrationRole)
+
+	require.NoError(t, drv.DeleteProjectFromSystem(ctx, bootstrapmeta.StarterProjectID))
+
+	// Simulated restart: EnsureSystemBootstrap must not recreate the deleted starter project
+	// or leave orphan driver_credentials/project_settings rows behind.
+	require.NoError(t, drv.EnsureSystemBootstrap(ctx))
+
+	_, err = drv.GetProject(ctx, bootstrapmeta.StarterProjectID)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	var drvCount int
+	err = db.NewSelect().ColumnExpr("count(*)").Table("driver_credentials").
+		Where("project_id = ?", bootstrapmeta.StarterProjectID).
+		Scan(ctx, &drvCount)
+	require.NoError(t, err)
+	require.Equal(t, 0, drvCount)
+}
