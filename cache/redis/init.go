@@ -79,8 +79,31 @@ func GetRedisCacheDriver(cfg *models.Config) (*CacheDriver, error) {
 }
 
 func (b *CacheDriver) ListKeys(ctx context.Context) ([]string, error) {
-	//TODO implement me
-	panic("implement me")
+	if b == nil || b.Db == nil {
+		return []string{}, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var (
+		cursor uint64
+		keys   []string
+	)
+	for {
+		batch, nextCursor, err := b.Db.Scan(ctx, cursor, "*", 1000).Result()
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, batch...)
+		cursor = nextCursor
+		if cursor == 0 {
+			break
+		}
+	}
+	if keys == nil {
+		keys = []string{}
+	}
+	return keys, nil
 }
 
 func (b *CacheDriver) GetAppCache(ctx context.Context, projectId string) (*models.ApplicationCache, error) {
