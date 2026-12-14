@@ -1,5 +1,6 @@
 # open_driver — Handoff
 
+- **2026-12-14:** Implemented `CacheDriver.ListKeys` via Redis `SCAN` (`cache/redis/init.go`, `list_keys_test.go` passes). Ready to tag `v1.0.37` on confirmation; leave `.memory` out of public GitHub push.
 - **2026-10-30:** In-memory fan-out counts slow consumers. It stays
   single-node and non-durable. Do not tag this with the users-table release.
   `./command.sh save` until asked.

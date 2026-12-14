@@ -1,5 +1,11 @@
 # open_driver — AI Changelog
 
+## 2026-12-14 — Implement Redis CacheDriver.ListKeys
+
+- **Changed:** Replaced `panic("implement me")` in `cache/redis/init.go` `ListKeys` with nil-safe Redis `SCAN` cursor iteration and added `cache/redis/list_keys_test.go`.
+- **Why:** Calling `GET /system/cache/list` against a Redis cache backend panicked instead of returning cache keys.
+- **Affected:** `cache/redis/init.go`, `cache/redis/list_keys_test.go`. Uncommitted.
+
 ## 2026-10-30 — Memory bus slow-consumer counter
 
 - **Changed:** `Publish` increments `SlowConsumerDrops` when a subscriber

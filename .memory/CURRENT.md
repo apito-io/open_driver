@@ -1,5 +1,6 @@
 # open_driver — Current
 
+- **2026-12-14:** Replaced `panic("implement me")` in `cache/redis/init.go` `ListKeys` with cursor `SCAN` (`*`, count 1000) + nil-safe guard (`cache/redis/list_keys_test.go` passes). Uncommitted; ask before tagging `v1.0.37` or `./command.sh save`.
 - **2026-10-30:** Memory realtime bus counts a full subscriber buffer in
   `SlowConsumerDrops` and still does not block the publisher. Not tagged.
   Ask before `./command.sh save`.
