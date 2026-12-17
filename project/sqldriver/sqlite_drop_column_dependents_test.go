@@ -54,7 +54,7 @@ func dropFieldParam(model, field string) *models.CommonSystemParams {
 	}
 }
 
-// Production incident (Kisti publish step 64): field created with indexing on, then removed.
+// Production incident: field created with indexing on, then removed.
 // SQLite: "error in index idx_vendor_profile_payment_reference after drop column".
 func TestDropField_dropsEnableIndexingIndex(t *testing.T) {
 	db := openDropColumnTestDB(t)

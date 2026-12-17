@@ -24,4 +24,8 @@ jobs:
             echo "refusing a private engine checkout"
             exit 1
           fi
+          if rg -i -n 'rosna|protiva|udbhabon|kisti|suchok|prottoy' --glob '!.github/**' .; then
+            echo "client name found in public tree"
+            exit 1
+          fi
           go test ./...
