@@ -21,6 +21,7 @@ func EnsurePaymentIndexes(ctx context.Context, db *bun.DB) error {
 		`CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_tx_client ON payment_transactions(project_id, provider, client_reference)`,
 		`CREATE INDEX IF NOT EXISTS ix_payment_tx_idem ON payment_transactions(project_id, idempotency_key)`,
 		`CREATE INDEX IF NOT EXISTS ix_payment_tx_list ON payment_transactions(project_id, provider, status, created_at)`,
+		`CREATE INDEX IF NOT EXISTS ix_payment_tx_confirm ON payment_transactions(status, updated_at, id)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_events ON payment_provider_events(project_id, provider, event_id)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_sub_provider ON payment_subscriptions(project_id, provider, provider_subscription_id)`,
 	}
@@ -110,6 +111,40 @@ func (b *Base) ListPaymentTransactions(ctx context.Context, filter interfaces.Pa
 	}
 	err := q.Order("created_at DESC").Limit(limit).Offset(filter.Offset).Scan(ctx)
 	if err != nil {
+		return nil, err
+	}
+	out := make([]*models.PaymentTransaction, 0, len(rows))
+	for i := range rows {
+		out = append(out, &rows[i])
+	}
+	return out, nil
+}
+
+// ListPaymentsToConfirm reads unsettled rows across all projects, oldest updated first,
+// for the background provider recheck. Uses ix_payment_tx_confirm.
+func (b *Base) ListPaymentsToConfirm(ctx context.Context, filter interfaces.PaymentConfirmFilter) ([]*models.PaymentTransaction, error) {
+	if b == nil || b.ORM == nil {
+		return nil, fmt.Errorf("payment store is not configured")
+	}
+	if len(filter.Statuses) == 0 {
+		return nil, nil
+	}
+	limit := filter.Limit
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	var rows []models.PaymentTransaction
+	q := b.ORM.NewSelect().Model(&rows).Where("status IN (?)", bun.In(filter.Statuses))
+	if filter.CreatedAfter != "" {
+		q = q.Where("created_at > ?", filter.CreatedAfter)
+	}
+	if filter.UpdatedBefore != "" {
+		q = q.Where("updated_at <= ?", filter.UpdatedBefore)
+	}
+	if filter.AfterUpdatedAt != "" || filter.AfterID != "" {
+		q = q.Where("(updated_at > ? OR (updated_at = ? AND id > ?))", filter.AfterUpdatedAt, filter.AfterUpdatedAt, filter.AfterID)
+	}
+	if err := q.Order("updated_at ASC", "id ASC").Limit(limit).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]*models.PaymentTransaction, 0, len(rows))

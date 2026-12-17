@@ -14,8 +14,8 @@ github.com/andybalholm/cascadia v1.3.3 h1:AG2YHrzJIm4BZ19iwJ/DAua6Btl3IwJX+VI4kk
 github.com/andybalholm/cascadia v1.3.3/go.mod h1:xNd9bqTn98Ln4DwST8/nG+H0yuB8Hmgu1YHNnWw0GeA=
 github.com/apito-io/apitoBolt v0.1.2 h1:v4sxgk7LBrUlieuqbFali/e/suhlj4BI+Xl6ouFWVoE=
 github.com/apito-io/apitoBolt v0.1.2/go.mod h1:gooalUoAOPTp0N7ZqOFuOGz3NGnNFRRXAGONZagEEso=
-github.com/apito-io/engine v1.9.23 h1:UEu9FWcYwd1CgPuk+Sie5ocULZ0W5lDDfFUcYjmg3eo=
-github.com/apito-io/engine v1.9.23/go.mod h1:I1VZka4Kl9q1o5fheRHKWrxMhrd0U9X3M2dxGPlCG2o=
+github.com/apito-io/engine v1.9.31 h1:Jz/Nsww18l9ZGi+1fy61kcqIjNb9tXB/rYMmX2Ds1m4=
+github.com/apito-io/engine v1.9.31/go.mod h1:RoqSBdwVOBJPqsFxrUIbuY43M9wRkWXoEjz7cKwewVU=
 github.com/apito-io/oas v1.2.3 h1:U0JCqcFVoe3buXjh5cST/JDpCw1IySCxJ/sbLVxdDMQ=
 github.com/apito-io/oas v1.2.3/go.mod h1:YAoGfhstfqYfpW8P76FnJ5Kq0hmeOhxAUNbEBtK6xqM=
 github.com/apito-io/types v0.1.4 h1:r5/14TDzE1QbxxwHbrhpTgACi+kgbnCzjyR4Gr5NYus=

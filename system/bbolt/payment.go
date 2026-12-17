@@ -2,6 +2,7 @@ package bbolt
 
 import (
 	"context"
+	"sort"
 	"strings"
 
 	"github.com/apito-io/engine/interfaces"
@@ -132,6 +133,52 @@ func (d *BBoltSystemDriver) InsertPaymentProviderEvent(ctx context.Context, row 
 
 func (d *BBoltSystemDriver) DeletePaymentProviderEvent(ctx context.Context, projectID, provider, eventID string) error {
 	return d.DB.Collection("payment_provider_events").Delete(projectID + "|" + provider + "|" + eventID)
+}
+
+// ListPaymentsToConfirm reads unsettled rows across all projects, oldest updated first.
+func (d *BBoltSystemDriver) ListPaymentsToConfirm(ctx context.Context, filter interfaces.PaymentConfirmFilter) ([]*models.PaymentTransaction, error) {
+	if len(filter.Statuses) == 0 {
+		return nil, nil
+	}
+	rows, err := d.allTransactions()
+	if err != nil {
+		return nil, err
+	}
+	limit := filter.Limit
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	statuses := make(map[string]struct{}, len(filter.Statuses))
+	for _, s := range filter.Statuses {
+		statuses[s] = struct{}{}
+	}
+	after := filter.AfterUpdatedAt != "" || filter.AfterID != ""
+	var out []*models.PaymentTransaction
+	for _, row := range rows {
+		if _, ok := statuses[row.Status]; !ok {
+			continue
+		}
+		if filter.CreatedAfter != "" && row.CreatedAt <= filter.CreatedAfter {
+			continue
+		}
+		if filter.UpdatedBefore != "" && row.UpdatedAt > filter.UpdatedBefore {
+			continue
+		}
+		if after && (row.UpdatedAt < filter.AfterUpdatedAt || (row.UpdatedAt == filter.AfterUpdatedAt && row.ID <= filter.AfterID)) {
+			continue
+		}
+		out = append(out, row)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].UpdatedAt != out[j].UpdatedAt {
+			return out[i].UpdatedAt < out[j].UpdatedAt
+		}
+		return out[i].ID < out[j].ID
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 func (d *BBoltSystemDriver) allTransactions() ([]*models.PaymentTransaction, error) {

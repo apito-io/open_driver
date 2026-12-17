@@ -4,7 +4,7 @@ go 1.25.4
 
 require (
 	github.com/apito-io/apitoBolt v0.1.2
-	github.com/apito-io/engine v1.9.23
+	github.com/apito-io/engine v1.9.31
 	github.com/apito-io/types v0.1.4
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/graph-gophers/dataloader v5.0.0+incompatible
