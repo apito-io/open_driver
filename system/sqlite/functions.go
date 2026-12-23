@@ -93,9 +93,11 @@ func (d *Driver) SearchProjects(ctx context.Context, param *models.CommonSystemP
 			Where("up.user_id = ?", param.UserID)
 	}
 
-	// Add pagination (can be implemented based on ResolveParams if needed)
-	// For now, using default limits
-	query = query.Limit(100) // Default limit
+	// A page of 100 by default. System callers that must see every project (activation scans,
+	// "is this database still in use" checks) pass SkipPagination.
+	if !param.SkipPagination {
+		query = query.Limit(100)
+	}
 
 	err := query.Scan(ctx)
 	if err != nil {

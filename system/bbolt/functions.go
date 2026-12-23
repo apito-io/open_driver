@@ -204,9 +204,10 @@ func (d *BBoltSystemDriver) SearchProjects(ctx context.Context, param *models.Co
 		query = collection.Select()
 	}
 
-	// Apply pagination - simplified for BBolt implementation
-	// In production, you'd add Limit and Offset to CommonSystemParams or use a different approach
-	query = query.Limit(100) // Default limit
+	// A page of 100 by default; SkipPagination returns every project.
+	if !param.SkipPagination {
+		query = query.Limit(100)
+	}
 
 	err := query.Find(&projects)
 	if err != nil {
