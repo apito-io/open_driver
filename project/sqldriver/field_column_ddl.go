@@ -51,29 +51,37 @@ func fieldSQLDataType(f *models.FieldInfo) (string, error) {
 	}
 }
 
-func fieldSQLValidations(f *models.FieldInfo) []string {
+// fieldSQLValidations returns column constraints for ADD COLUMN. A required
+// column gets NOT NULL with a default that is valid for its SQL type; types
+// without a portable default (DATE, JSON) stay nullable and the API enforces
+// required. Never emits a Go zero value such as "<nil>" into DDL.
+func fieldSQLValidations(f *models.FieldInfo, datatype string) []string {
 	if f == nil || f.Validation == nil {
 		return nil
 	}
 	var validations []string
 	if f.Validation.Required {
-		var defaultValue interface{}
-		switch f.InputType {
-		case _const.StringInput:
-			defaultValue = "''"
-		case _const.IntInput:
-			defaultValue = 0
-		case _const.BoolInput:
-			defaultValue = false
-		case _const.DoubleInput:
-			defaultValue = 0.0
+		if def := requiredColumnDefault(datatype); def != "" {
+			validations = append(validations, "NOT NULL DEFAULT "+def)
 		}
-		validations = append(validations, fmt.Sprintf("NOT NULL DEFAULT %v", defaultValue))
 	}
 	if f.Validation.Unique {
 		validations = append(validations, "UNIQUE")
 	}
 	return validations
+}
+
+func requiredColumnDefault(datatype string) string {
+	switch strings.ToUpper(strings.TrimSpace(datatype)) {
+	case "TEXT":
+		return "''"
+	case "INTEGER", "NUMERIC":
+		return "0"
+	case "BOOLEAN":
+		return "false"
+	default:
+		return ""
+	}
 }
 
 // AlterTableAddFieldSQL returns DDL statements to add physical column(s) for one FieldInfo (locals expand to multiple columns).
@@ -89,7 +97,7 @@ func AlterTableAddFieldSQL(engine, tableName string, f *models.FieldInfo) ([]str
 	if err != nil {
 		return nil, err
 	}
-	validations := fieldSQLValidations(f)
+	validations := fieldSQLValidations(f, datatype)
 	valSuffix := strings.TrimSpace(strings.Join(validations, " "))
 	if valSuffix != "" {
 		valSuffix = " " + valSuffix
