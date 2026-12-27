@@ -5,13 +5,21 @@ import (
 	"sort"
 	"strings"
 
+	_const "github.com/apito-io/engine/const"
 	"github.com/apito-io/engine/models"
 	"github.com/apito-io/engine/utility"
+	"github.com/apito-io/open_driver/project/sqlcommon"
 )
 
 // RootListOrderByFromArgs builds ORDER BY from GraphQL `sort` args when present.
 // Only FieldIsSortable model fields are applied. Falls back to RootListOrderBySQL.
 func RootListOrderByFromArgs(param *models.CommonSystemParams) string {
+	return RootListOrderByFromArgsFor(param, sqlcommon.DateCompare{})
+}
+
+// RootListOrderByFromArgsFor is RootListOrderByFromArgs with the engine's DATE comparison:
+// on SQLite-like engines a DATE sort orders by instant, not by stored text.
+func RootListOrderByFromArgsFor(param *models.CommonSystemParams, dates sqlcommon.DateCompare) string {
 	if param == nil || param.Model == nil {
 		return RootListOrderBySQL(nil)
 	}
@@ -54,7 +62,11 @@ func RootListOrderByFromArgs(param *models.CommonSystemParams) string {
 		if phys == "" || strings.ContainsAny(phys, "`\"'; \t\n") {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("`x`.`%s` %s", strings.ReplaceAll(phys, "`", "``"), dir))
+		col := fmt.Sprintf("`x`.`%s`", strings.ReplaceAll(phys, "`", "``"))
+		if f.FieldType == _const.DateField {
+			col = dates.OrderExpr(col)
+		}
+		parts = append(parts, col+" "+dir)
 	}
 	if len(parts) == 0 {
 		return RootListOrderBySQL(param.Model)

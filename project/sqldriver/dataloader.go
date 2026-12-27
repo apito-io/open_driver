@@ -100,7 +100,7 @@ func (d *Driver) RelationshipDataLoaderBytes(ctx context.Context, param *models.
 	restoreArgs := withMergedConnectionArgs(param, connection)
 	defer restoreArgs()
 
-	query, relArgs, _, err := BuildCombinedRelationQuery(d.Conf, relType, parentModel, param)
+	query, relArgs, _, err := BuildCombinedRelationQueryFor(d.dateCompare(), d.Conf, relType, parentModel, param)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func (d *Driver) RelationshipDataLoader(ctx context.Context, param *models.Commo
 	restoreArgs := withMergedConnectionArgs(param, connection)
 	defer restoreArgs()
 
-	query, relArgs, _, err := BuildCombinedRelationQuery(d.Conf, relType, parentModel, param)
+	query, relArgs, _, err := BuildCombinedRelationQueryFor(d.dateCompare(), d.Conf, relType, parentModel, param)
 	if err != nil {
 		return nil, err
 	}

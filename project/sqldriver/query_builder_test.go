@@ -7,6 +7,7 @@ import (
 
 	_const "github.com/apito-io/engine/const"
 	"github.com/apito-io/engine/models"
+	"github.com/apito-io/open_driver/project/sqlcommon"
 )
 
 func TestSelectBuilder_NoUserFields(t *testing.T) {
@@ -174,5 +175,35 @@ func TestRelationEdgeMatchesParentModel_normalizedIds(t *testing.T) {
 	}
 	if relationEdgeMatchesParentModel(nil, parent) {
 		t.Fatal("nil edge should not match")
+	}
+}
+
+func TestFilterBuilder_dateFieldPerEngine(t *testing.T) {
+	model := &models.ModelType{
+		Name: "food_order",
+		Fields: []*models.FieldInfo{
+			{Identifier: "date", InputType: _const.StringInput, FieldType: _const.DateField},
+		},
+	}
+	where := map[string]interface{}{"date": map[string]interface{}{
+		"between": []interface{}{"2026-12-27T00:00:00+06:00", "2026-12-27T23:59:59+06:00"},
+		"after":   "2026-12-01T00:00:00+06:00",
+	}}
+	var sqliteArgs []interface{}
+	preds, err := filterBuilder("x", where, model, &sqliteArgs, sqlcommon.DateCompareFor(_const.SQLiteDriver))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preds) != 2 || !strings.Contains(strings.Join(preds, " "), "julianday(x.date)") {
+		t.Fatalf("sqlite: expected two instant predicates, got %v", preds)
+	}
+	var pgArgs []interface{}
+	preds, err = filterBuilder("x", where, model, &pgArgs, sqlcommon.DateCompareFor(_const.PostgreSQLDriver))
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(preds, " ")
+	if strings.Contains(joined, "julianday") || !strings.Contains(joined, "x.date > ?") {
+		t.Fatalf("postgres: expected plain predicates with after implemented, got %v", preds)
 	}
 }

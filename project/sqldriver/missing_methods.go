@@ -124,7 +124,7 @@ func (s *Driver) AggregateDocOfProject(ctx context.Context, param *models.Common
 	fieldNames := aggregateFieldNamesFromSelection(param)
 	if len(fieldNames) == 0 {
 		// No aggregate { … } selection — keep historical count-only shape.
-		query, args, err := RootResolverQueryBuilder(s.Conf, param, true)
+		query, args, err := RootResolverQueryBuilderFor(s.dateCompare(), s.Conf, param, true)
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +147,7 @@ func (s *Driver) AggregateDocOfProject(ctx context.Context, param *models.Common
 	if err != nil {
 		return nil, err
 	}
-	query, args, err := RootResolverAggregateQueryBuilder(s.Conf, param, selectExprs)
+	query, args, err := RootResolverAggregateQueryBuilderFor(s.dateCompare(), s.Conf, param, selectExprs)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +210,7 @@ func (s *Driver) aggregateGroupedDocOfProject(ctx context.Context, param *models
 		return nil, err
 	}
 
-	query, args, err := RootResolverGroupByQueryBuilder(s.Conf, param, append(keyExprs, sumExprs...), groupCols)
+	query, args, err := RootResolverGroupByQueryBuilderFor(s.dateCompare(), s.Conf, param, append(keyExprs, sumExprs...), groupCols)
 	if err != nil {
 		return nil, err
 	}

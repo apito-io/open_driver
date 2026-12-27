@@ -1,12 +1,15 @@
 package sqlquery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	_const "github.com/apito-io/engine/const"
 	"github.com/apito-io/engine/models"
+	"github.com/apito-io/open_driver/project/sqlcommon"
+	"github.com/tailor-platform/graphql"
 )
 
 func TestSelectBuilder_NoUserFields(t *testing.T) {
@@ -130,8 +133,54 @@ func TestFilterBuilder_between_stringField(t *testing.T) {
 	if !strings.Contains(preds[0], ">=") || !strings.Contains(preds[0], "<=") {
 		t.Fatalf("expected range predicate, got %q", preds[0])
 	}
-	if len(sqlArgs) != 2 {
-		t.Fatalf("expected 2 args, got %v", sqlArgs)
+	// D1 is SQLite: DATE fields compare as instants, with the raw bounds kept for the text fallback.
+	if !strings.Contains(preds[0], "julianday(x.date)") {
+		t.Fatalf("expected instant comparison, got %q", preds[0])
+	}
+	want := []interface{}{"2026-05-12", "2026-05-13", "2026-05-12T00:00:00.000Z", "2026-05-13T23:59:59.999Z"}
+	if fmt.Sprint(sqlArgs) != fmt.Sprint(want) {
+		t.Fatalf("expected args %v, got %v", want, sqlArgs)
+	}
+}
+
+func TestFilterBuilder_dateAfterBefore(t *testing.T) {
+	model := &models.ModelType{
+		Name: "food_order",
+		Fields: []*models.FieldInfo{
+			{Identifier: "date", InputType: _const.StringInput, FieldType: _const.DateField},
+		},
+	}
+	for _, op := range []string{"after", "before", "eq", "ne"} {
+		var sqlArgs []interface{}
+		preds, err := FilterBuilder("x", map[string]interface{}{
+			"date": map[string]interface{}{op: "2026-12-27T10:00:00+06:00"},
+		}, model, &sqlArgs)
+		if err != nil {
+			t.Fatal(op, err)
+		}
+		if len(preds) != 1 || !strings.Contains(preds[0], "julianday(x.date)") {
+			t.Fatalf("%s: expected one instant predicate, got %v", op, preds)
+		}
+	}
+}
+
+func TestRootListOrderBy_dateFieldSortsByInstant(t *testing.T) {
+	model := &models.ModelType{
+		Name: "food_order",
+		Fields: []*models.FieldInfo{
+			{Identifier: "date", InputType: _const.StringInput, FieldType: _const.DateField},
+			{Identifier: "name", InputType: _const.StringInput, FieldType: _const.TextField},
+		},
+	}
+	param := &models.CommonSystemParams{Model: model, ResolveParams: &graphql.ResolveParams{Args: map[string]interface{}{
+		"sort": map[string]interface{}{"date": "DESC"},
+	}}}
+	got := RootListOrderByFromArgsFor(param, sqlcommon.SQLiteDateCompare)
+	if got != "ORDER BY COALESCE(julianday(`x`.`date`), `x`.`date`) DESC, `x`.`id` ASC" {
+		t.Fatalf("unexpected order by %q", got)
+	}
+	if plain := RootListOrderByFromArgs(param); plain != "ORDER BY `x`.`date` DESC, `x`.`id` ASC" {
+		t.Fatalf("unexpected plain order by %q", plain)
 	}
 }
 

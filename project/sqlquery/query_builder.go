@@ -11,6 +11,7 @@ import (
 
 	"github.com/apito-io/engine/models"
 	"github.com/apito-io/engine/utility"
+	"github.com/apito-io/open_driver/project/sqlcommon"
 	qutility "github.com/apito-io/open_driver/utility"
 	"github.com/apito-io/types"
 	"github.com/graph-gophers/dataloader"
@@ -864,7 +865,7 @@ func RootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 
 	// default sort (or client sort arg)
 	if !returnCount { // limit & Order if not counting
-		queries = append(queries, RootListOrderByFromArgs(param))
+		queries = append(queries, RootListOrderByFromArgsFor(param, sqlcommon.SQLiteDateCompare))
 		queries = append(queries, fmt.Sprintf(`LIMIT %d OFFSET %d`, limit, offset))
 	}
 

@@ -15,6 +15,7 @@ import (
 	"github.com/apito-io/engine/database/helper"
 	"github.com/apito-io/engine/models"
 	"github.com/apito-io/engine/utility"
+	"github.com/apito-io/open_driver/project/sqlcommon"
 	"github.com/apito-io/open_driver/project/sqlquery"
 	qutility "github.com/apito-io/open_driver/utility"
 	"github.com/apito-io/types"
@@ -540,6 +541,11 @@ func validateListFilterElements(field string, kind reflect.Kind, value interface
 }
 
 func ConditionBuilder(variable string, args map[string]interface{}, modelType *models.ModelType, sqlArgs *[]interface{}) (map[string][]string, error) {
+	return conditionBuilder(variable, args, modelType, sqlArgs, sqlcommon.DateCompare{})
+}
+
+// conditionBuilder is ConditionBuilder with the engine's DATE comparison (sqlcommon.DateCompareFor).
+func conditionBuilder(variable string, args map[string]interface{}, modelType *models.ModelType, sqlArgs *[]interface{}, dates sqlcommon.DateCompare) (map[string][]string, error) {
 
 	userDefinedFieldNames := make(map[string]reflect.Kind)
 	for _, field := range modelType.Fields {
@@ -560,20 +566,20 @@ func ConditionBuilder(variable string, args map[string]interface{}, modelType *m
 			// if AND / OR found
 			switch field {
 			case "AND":
-				preds, err := FilterBuilder(variable, filterObj.(map[string]interface{}), modelType, sqlArgs)
+				preds, err := filterBuilder(variable, filterObj.(map[string]interface{}), modelType, sqlArgs, dates)
 				if err != nil {
 					return nil, err
 				}
 				conditions["AND"] = append(conditions["AND"], preds...)
 			case "OR":
-				preds, err := FilterBuilder(variable, filterObj.(map[string]interface{}), modelType, sqlArgs)
+				preds, err := filterBuilder(variable, filterObj.(map[string]interface{}), modelType, sqlArgs, dates)
 				if err != nil {
 					return nil, err
 				}
 				conditions["OR"] = append(conditions["OR"], preds...)
 			default:
 				sub := map[string]interface{}{field: filterObj}
-				preds, err := FilterBuilder(variable, sub, modelType, sqlArgs)
+				preds, err := filterBuilder(variable, sub, modelType, sqlArgs, dates)
 				if err != nil {
 					return nil, err
 				}
@@ -586,10 +592,18 @@ func ConditionBuilder(variable string, args map[string]interface{}, modelType *m
 }
 
 func FilterBuilder(variable string, where map[string]interface{}, modelType *models.ModelType, sqlArgs *[]interface{}) ([]string, error) {
+	return filterBuilder(variable, where, modelType, sqlArgs, sqlcommon.DateCompare{})
+}
+
+func filterBuilder(variable string, where map[string]interface{}, modelType *models.ModelType, sqlArgs *[]interface{}, dates sqlcommon.DateCompare) ([]string, error) {
 
 	userDefinedFieldNames := make(map[string]reflect.Kind)
+	dateFields := make(map[string]bool)
 	for _, field := range modelType.Fields {
 		userDefinedFieldNames[field.Identifier] = qutility.GetUserFieldType(field)
+		if field.FieldType == _const.DateField {
+			dateFields[field.Identifier] = true
+		}
 	}
 
 	var conditions []string
@@ -619,6 +633,26 @@ func FilterBuilder(variable string, where map[string]interface{}, modelType *mod
 		for suffix, value := range filterMap {
 
 			actualValue = value
+
+			// DATE fields compare as instants on SQLite-like engines (mixed Z / +06:00 / date-only text).
+			if dateFields[field] && sqlArgs != nil {
+				if suffix == "between" {
+					raw, err := parseBetweenRaw(value)
+					if err != nil {
+						return nil, fmt.Errorf("%s: %w", field, err)
+					}
+					pred, args := dates.Between(fieldName, raw[0], raw[1])
+					conditions = append(conditions, pred)
+					*sqlArgs = append(*sqlArgs, args...)
+					skipKindCheck = true
+					continue
+				}
+				if pred, args, ok := dates.Predicate(fieldName, suffix, value); ok {
+					conditions = append(conditions, pred)
+					*sqlArgs = append(*sqlArgs, args...)
+					continue
+				}
+			}
 
 			switch suffix {
 			case "between":
@@ -812,7 +846,7 @@ func relationIDFilterPredicates(alias string, filterMap map[string]interface{}, 
 	return preds, nil
 }
 
-func relatedModelFilterPredicates(alias string, filterMap map[string]interface{}, relatedModel *models.ModelType, sqlArgs *[]interface{}) ([]string, error) {
+func relatedModelFilterPredicates(alias string, filterMap map[string]interface{}, relatedModel *models.ModelType, sqlArgs *[]interface{}, dates sqlcommon.DateCompare) ([]string, error) {
 	if len(filterMap) == 0 {
 		return nil, nil
 	}
@@ -830,7 +864,7 @@ func relatedModelFilterPredicates(alias string, filterMap map[string]interface{}
 		fieldFilters[k] = v
 	}
 	if len(fieldFilters) > 0 {
-		fieldPreds, err := FilterBuilder(alias, fieldFilters, relatedModel, sqlArgs)
+		fieldPreds, err := filterBuilder(alias, fieldFilters, relatedModel, sqlArgs, dates)
 		if err != nil {
 			return nil, err
 		}
@@ -839,7 +873,7 @@ func relatedModelFilterPredicates(alias string, filterMap map[string]interface{}
 	return preds, nil
 }
 
-func publicRelationFilterPredicates(param *models.CommonSystemParams, sqlArgs *[]interface{}) ([]string, error) {
+func publicRelationFilterPredicates(param *models.CommonSystemParams, sqlArgs *[]interface{}, dates sqlcommon.DateCompare) ([]string, error) {
 	if param == nil || param.ResolveParams == nil || param.Model == nil {
 		return nil, nil
 	}
@@ -867,7 +901,7 @@ func publicRelationFilterPredicates(param *models.CommonSystemParams, sqlArgs *[
 		}
 
 		alias := fmt.Sprintf("rel_%d", len(preds))
-		relatedPreds, err := relatedModelFilterPredicates(alias, filterMap, relatedModel, sqlArgs)
+		relatedPreds, err := relatedModelFilterPredicates(alias, filterMap, relatedModel, sqlArgs, dates)
 		if err != nil {
 			return nil, err
 		}
@@ -1163,31 +1197,47 @@ func RootConnectionResolverQueryBuilder(cfg *models.Config, param *models.Common
 }
 
 func RootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemParams, returnCount bool) (string, []interface{}, error) {
-	return rootResolverQueryBuilder(cfg, param, returnCount, nil, nil)
+	return rootResolverQueryBuilder(cfg, param, returnCount, nil, nil, sqlcommon.DateCompare{})
+}
+
+// RootResolverQueryBuilderFor is RootResolverQueryBuilder with the DATE comparison of the
+// project's engine (sqlcommon.DateCompareFor): instants on SQLite-like engines.
+func RootResolverQueryBuilderFor(dates sqlcommon.DateCompare, cfg *models.Config, param *models.CommonSystemParams, returnCount bool) (string, []interface{}, error) {
+	return rootResolverQueryBuilder(cfg, param, returnCount, nil, nil, dates)
 }
 
 // RootResolverAggregateQueryBuilder builds SELECT SUM(...) … WHERE with the same connection,
 // relation, where, role, and tenant filters as list/count (Arango COLLECT AGGREGATE parity).
 func RootResolverAggregateQueryBuilder(cfg *models.Config, param *models.CommonSystemParams, selectExprs []string) (string, []interface{}, error) {
+	return RootResolverAggregateQueryBuilderFor(sqlcommon.DateCompare{}, cfg, param, selectExprs)
+}
+
+// RootResolverAggregateQueryBuilderFor is RootResolverAggregateQueryBuilder with the engine's DATE comparison.
+func RootResolverAggregateQueryBuilderFor(dates sqlcommon.DateCompare, cfg *models.Config, param *models.CommonSystemParams, selectExprs []string) (string, []interface{}, error) {
 	if len(selectExprs) == 0 {
 		return "", nil, errors.New("aggregate select expressions required")
 	}
-	return rootResolverQueryBuilder(cfg, param, true, selectExprs, nil)
+	return rootResolverQueryBuilder(cfg, param, true, selectExprs, nil, dates)
 }
 
 // RootResolverGroupByQueryBuilder adds GROUP BY to the aggregate query so one row is
 // returned per distinct key combination (Arango COLLECT … AGGREGATE parity).
 func RootResolverGroupByQueryBuilder(cfg *models.Config, param *models.CommonSystemParams, selectExprs []string, groupByCols []string) (string, []interface{}, error) {
+	return RootResolverGroupByQueryBuilderFor(sqlcommon.DateCompare{}, cfg, param, selectExprs, groupByCols)
+}
+
+// RootResolverGroupByQueryBuilderFor is RootResolverGroupByQueryBuilder with the engine's DATE comparison.
+func RootResolverGroupByQueryBuilderFor(dates sqlcommon.DateCompare, cfg *models.Config, param *models.CommonSystemParams, selectExprs []string, groupByCols []string) (string, []interface{}, error) {
 	if len(selectExprs) == 0 {
 		return "", nil, errors.New("aggregate select expressions required")
 	}
 	if len(groupByCols) == 0 {
 		return "", nil, errors.New("group by columns required")
 	}
-	return rootResolverQueryBuilder(cfg, param, true, selectExprs, groupByCols)
+	return rootResolverQueryBuilder(cfg, param, true, selectExprs, groupByCols, dates)
 }
 
-func rootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemParams, returnCount bool, selectOverride []string, groupByCols []string) (string, []interface{}, error) {
+func rootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemParams, returnCount bool, selectOverride []string, groupByCols []string, dates sqlcommon.DateCompare) (string, []interface{}, error) {
 
 	var modelName string
 	if param.Model == nil {
@@ -1375,11 +1425,11 @@ func rootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 	))
 
 	var sqlArgs []interface{}
-	filters, err := ConditionBuilder("x", param.ResolveParams.Args, param.Model, &sqlArgs)
+	filters, err := conditionBuilder("x", param.ResolveParams.Args, param.Model, &sqlArgs, dates)
 	if err != nil {
 		return "", nil, err
 	}
-	relationPreds, err := publicRelationFilterPredicates(param, &sqlArgs)
+	relationPreds, err := publicRelationFilterPredicates(param, &sqlArgs, dates)
 	if err != nil {
 		return "", nil, err
 	}
@@ -1427,7 +1477,7 @@ func rootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 
 	// default sort (or client sort arg)
 	if !returnCount { // limit & Order if not counting
-		queries = append(queries, sqlquery.RootListOrderByFromArgs(param))
+		queries = append(queries, sqlquery.RootListOrderByFromArgsFor(param, dates))
 		queries = append(queries, fmt.Sprintf(`LIMIT %d OFFSET %d`, limit, offset))
 	}
 
@@ -1437,6 +1487,11 @@ func rootResolverQueryBuilder(cfg *models.Config, param *models.CommonSystemPara
 }
 
 func BuildCombinedRelationQuery(cfg *models.Config, relationType string, parentModel string, arg *models.CommonSystemParams) (string, []interface{}, *string, error) {
+	return BuildCombinedRelationQueryFor(sqlcommon.DateCompare{}, cfg, relationType, parentModel, arg)
+}
+
+// BuildCombinedRelationQueryFor is BuildCombinedRelationQuery with the engine's DATE comparison.
+func BuildCombinedRelationQueryFor(dates sqlcommon.DateCompare, cfg *models.Config, relationType string, parentModel string, arg *models.CommonSystemParams) (string, []interface{}, *string, error) {
 
 	var local string
 	if val, ok := arg.ResolveParams.Args["local"].(string); ok {
@@ -1444,7 +1499,7 @@ func BuildCombinedRelationQuery(cfg *models.Config, relationType string, parentM
 	}
 
 	var filterArgs []interface{}
-	filters, err := ConditionBuilder("x", arg.ResolveParams.Args, arg.Model, &filterArgs)
+	filters, err := conditionBuilder("x", arg.ResolveParams.Args, arg.Model, &filterArgs, dates)
 	if err != nil {
 		return "", nil, nil, err
 	}

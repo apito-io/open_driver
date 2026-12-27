@@ -120,3 +120,12 @@ func (d *Driver) addColumnIfMissingSQL(q string) string {
 	}
 	return q
 }
+
+// dateCompare is how this project's engine compares DATE fields in filters and sorts:
+// instants on SQLite-like engines, plain comparisons elsewhere (see sqlcommon.DateCompare).
+func (d *Driver) dateCompare() sqlcommon.DateCompare {
+	if d == nil {
+		return sqlcommon.DateCompare{}
+	}
+	return sqlcommon.DateCompareFor(d.Engine())
+}

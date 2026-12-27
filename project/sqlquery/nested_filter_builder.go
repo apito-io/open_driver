@@ -6,6 +6,7 @@ import (
 
 	_const "github.com/apito-io/engine/const"
 	"github.com/apito-io/engine/models"
+	"github.com/apito-io/open_driver/project/sqlcommon"
 	qutility "github.com/apito-io/open_driver/utility"
 )
 
@@ -285,8 +286,28 @@ func applyTopLevelFieldFilter(variable string, field string, filterMap map[strin
 	var conditions []string
 	var actualValue interface{}
 	skipKindCheck := false
+	isDate := fi.FieldType == _const.DateField
 	for suffix, value := range filterMap {
 		actualValue = value
+		// This builder runs on D1 (SQLite): DATE fields compare as instants (sqlcommon.DateCompare).
+		if isDate && sqlArgs != nil {
+			if suffix == "between" {
+				raw, err := parseBetweenRaw(value)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", field, err)
+				}
+				pred, args := sqlcommon.SQLiteDateCompare.Between(fieldName, raw[0], raw[1])
+				conditions = append(conditions, pred)
+				*sqlArgs = append(*sqlArgs, args...)
+				skipKindCheck = true
+				continue
+			}
+			if pred, args, ok := sqlcommon.SQLiteDateCompare.Predicate(fieldName, suffix, value); ok {
+				conditions = append(conditions, pred)
+				*sqlArgs = append(*sqlArgs, args...)
+				continue
+			}
+		}
 		preds, err := comparatorPredicates(fieldName, suffix, value, sqlArgs)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", field, err)

@@ -43,7 +43,7 @@ func (d *Driver) CountDocOfProject(ctx context.Context, param *models.CommonSyst
 	if err := d.maybeEnsureRelationDDL(ctx, param); err != nil {
 		return nil, err
 	}
-	query, args, err := RootResolverQueryBuilder(d.Conf, param, true)
+	query, args, err := RootResolverQueryBuilderFor(d.dateCompare(), d.Conf, param, true)
 	if err != nil {
 		return nil, err
 	}
@@ -885,7 +885,7 @@ func (d *Driver) GetAllRelationDocumentsOfSingleDocument(ctx context.Context, fr
 	// query relations and find all docs
 	arg.DocumentIDs = []string{arg.DocumentID}
 	arg.OnlyReturnCount = true
-	query, relArgs, relationType, err := BuildCombinedRelationQuery(d.Conf, "", from, arg)
+	query, relArgs, relationType, err := BuildCombinedRelationQueryFor(d.dateCompare(), d.Conf, "", from, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -989,7 +989,7 @@ func (f *Driver) CountMultiDocumentOfProject(ctx context.Context, param *models.
 	if err := f.maybeEnsureRelationDDL(ctx, param); err != nil {
 		return 0, err
 	}
-	query, args, err := RootResolverQueryBuilder(f.Conf, param, true)
+	query, args, err := RootResolverQueryBuilderFor(f.dateCompare(), f.Conf, param, true)
 	if err != nil {
 		return 0, err
 	}
@@ -1020,7 +1020,7 @@ func (d *Driver) QueryMultiDocumentOfProjectBytes(ctx context.Context, param *mo
 	if err := d.maybeEnsureRelationDDL(ctx, param); err != nil {
 		return nil, err
 	}
-	query, args, err := RootResolverQueryBuilder(d.Conf, param, false)
+	query, args, err := RootResolverQueryBuilderFor(d.dateCompare(), d.Conf, param, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1058,7 +1058,7 @@ func (d *Driver) QueryMultiDocumentOfProject(ctx context.Context, param *models.
 	if err := d.maybeEnsureRelationDDL(ctx, param); err != nil {
 		return nil, err
 	}
-	query, args, err := RootResolverQueryBuilder(d.Conf, param, false)
+	query, args, err := RootResolverQueryBuilderFor(d.dateCompare(), d.Conf, param, false)
 	if err != nil {
 		return nil, err
 	}
